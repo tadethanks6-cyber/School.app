@@ -159,6 +159,86 @@ val availableSignaturePrincipals = listOf(
     "ታደሰ ምስጋናው"
 )
 
+fun normalizeGradeNumber(grade: String): String {
+    val digits = grade.filter { it.isDigit() }
+    if (digits.isNotEmpty()) return digits
+    return grade.trim().lowercase()
+}
+
+fun parseGradeAndSection(raw: String): Pair<String, String> {
+    val cleaned = raw.trim()
+    if (cleaned.isEmpty()) return Pair("", "")
+    val match = Regex("^(?:ክፍል\\s*|grade\\s*)?(\\d{1,2})\\s*(?:ኛ(?:\\s*ክፍል)?)?\\s*[-_ ]?\\s*([A-Za-z])?$", RegexOption.IGNORE_CASE)
+        .find(cleaned)
+    if (match != null) {
+        val g = match.groupValues[1]
+        val s = match.groupValues[2].uppercase()
+        return Pair(g, s)
+    }
+    if (cleaned.contains("-")) {
+        val parts = cleaned.split("-")
+        return Pair(normalizeGradeNumber(parts[0]), parts.getOrElse(1) { "" }.trim().uppercase())
+    }
+    return Pair(normalizeGradeNumber(cleaned), "")
+}
+
+fun normalizeClassSectionKey(grade: String, section: String = ""): String {
+    if (section.isNotBlank()) {
+        val g = normalizeGradeNumber(grade)
+        val s = section.trim().uppercase()
+        return if (g.isNotEmpty()) "$g-$s" else s
+    }
+    val (g, s) = parseGradeAndSection(grade)
+    return when {
+        g.isNotEmpty() && s.isNotEmpty() -> "$g-$s"
+        g.isNotEmpty() -> "$g-A"
+        else -> grade.trim().uppercase()
+    }
+}
+
+fun formatClassDisplayLabel(classKey: String): String {
+    val (g, s) = parseGradeAndSection(classKey)
+    return if (g.isNotEmpty() && g.all { it.isDigit() }) {
+        if (s.isNotEmpty()) "${g}ኛ ክፍል-$s" else "${g}ኛ ክፍል-A"
+    } else classKey
+}
+
+private fun canonicalSubjectGroup(subjectName: String): String {
+    val s = subjectName.trim().lowercase()
+    return when {
+        s.isEmpty() -> ""
+        s.contains("math") || s.contains("ሂሳብ") || s.contains("ሒሳብ") -> "math"
+        s.contains("eng") || s.contains("እንግሊዝ") -> "english"
+        s.contains("amh") || s.contains("አማርኛ") -> "amharic"
+        s.contains("general science") || s.contains("አጠቃላይ ሳይንስ") -> "gen_science"
+        s.contains("environmental") || s.contains("አካባቢ ሳይንስ") -> "env_science"
+        s.contains("phys") || s.contains("ፊዚክስ") -> "physics"
+        s.contains("chem") || s.contains("ኬሚስትሪ") -> "chemistry"
+        s.contains("bio") || s.contains("ባዮሎጂ") -> "biology"
+        s.contains("social") || s.contains("ማህበራዊ") || s.contains("ህብረተሰብ") -> "social"
+        s.contains("civic") || s.contains("citizen") || s.contains("ዜጋ") || s.contains("ዜግነት") -> "civics"
+        s.contains("hist") || s.contains("ታሪክ") -> "history"
+        s.contains("geo") || s.contains("ጆግራ") -> "geography"
+        s == "it" || s == "ict" || s.contains("(it)") || s.contains("ኢንፎርሜሽን") || s.contains("መረጃ ቴክኖሎጂ") -> "it"
+        s.contains("hpe") || s.contains("ሰውነት ማጎልመሻ") -> "hpe"
+        s.contains("art") || s.contains("ስነ-ጥበብ") -> "art"
+        s.contains("cte") || s.contains("ሙያ") -> "cte"
+        else -> s
+    }
+}
+
+fun subjectNamesMatch(a: String, b: String): Boolean {
+    val ca = a.trim().lowercase()
+    val cb = b.trim().lowercase()
+    if (ca.isEmpty() || cb.isEmpty()) return false
+    if (ca == cb) return true
+    val ga = canonicalSubjectGroup(ca)
+    val gb = canonicalSubjectGroup(cb)
+    if (ga.isNotEmpty() && ga == gb) return true
+    if (ca.length >= 3 && cb.length >= 3 && (ca.contains(cb) || cb.contains(ca))) return true
+    return false
+}
+
 /**
  * Data representation of a student row within the composite Homeroom Roster.
  */
@@ -187,28 +267,57 @@ fun HomeroomRosterView(
     isAdmin: Boolean,
     currentTeacher: Teacher?,
     teachers: List<Teacher> = emptyList(),
+    teacherWorkloads: List<TeacherWorkload> = emptyList(),
     onViewReportCard: (Student, List<StudentGrade>, Int, Int, String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var isQuarterMode by remember { mutableStateOf(false) }
     var selectedSemester by remember { mutableStateOf("1ኛ ሴሚስተር") }
+    val isTeacherRole = !isAdmin && currentTeacher != null
 
-    // Determine default class from homeroom teacher assignment or defaults
-    val teacherHomeroom = currentTeacher?.homeroomClass?.takeIf { it.isNotBlank() } ?: "9ኛ ክፍል-A"
-    var selectedClassString by remember(teacherHomeroom) { mutableStateOf(teacherHomeroom) }
+    // Available homeroom class options (strictly scoped for non-admin teachers)
+    val availableClasses = remember(students, isTeacherRole, currentTeacher, teacherWorkloads) {
+        val allClasses = students.map { formatClassDisplayLabel(normalizeClassSectionKey(it.grade, it.section)) }.distinct().sorted()
+        if (!isTeacherRole) {
+            if (allClasses.isEmpty()) listOf("9ኛ ክፍል-A", "10ኛ ክፍል-A", "11ኛ ክፍል-A", "12ኛ ክፍል-A") else allClasses
+        } else {
+            val allowedKeys = buildSet {
+                if (currentTeacher?.isHomeroomTeacher == true && currentTeacher.homeroomClass.isNotBlank()) {
+                    add(normalizeClassSectionKey(currentTeacher.homeroomClass))
+                }
+                teacherWorkloads.forEach { wl ->
+                    add(normalizeClassSectionKey(wl.grade, wl.section))
+                }
+            }
+            val scopedFromStudents = allClasses.filter { normalizeClassSectionKey(it) in allowedKeys }
+            val scopedDirect = allowedKeys.map { formatClassDisplayLabel(it) }
+            (scopedFromStudents + scopedDirect).distinct().sorted()
+        }
+    }
+
+    val teacherHomeroom = remember(currentTeacher, availableClasses, isTeacherRole) {
+        val hr = currentTeacher?.homeroomClass?.takeIf { it.isNotBlank() }?.let {
+            formatClassDisplayLabel(normalizeClassSectionKey(it))
+        }
+        when {
+            hr != null && availableClasses.contains(hr) -> hr
+            availableClasses.isNotEmpty() -> availableClasses.first()
+            hr != null -> hr
+            else -> if (isTeacherRole) "" else "9ኛ ክፍል-A"
+        }
+    }
+    var selectedClassString by remember(teacherHomeroom, availableClasses) {
+        mutableStateOf(
+            if (availableClasses.contains(teacherHomeroom)) teacherHomeroom
+            else availableClasses.firstOrNull() ?: teacherHomeroom
+        )
+    }
 
     // Extract grade & section from format like "9ኛ ክፍል-A" or "12A"
     val classParts = remember(selectedClassString) {
-        if (selectedClassString.contains("-")) {
-            val p = selectedClassString.split("-")
-            Pair(p[0].trim(), p.getOrElse(1) { "A" }.trim())
-        } else if (selectedClassString.length >= 2) {
-            val sec = selectedClassString.takeLast(1)
-            val gr = selectedClassString.dropLast(1)
-            Pair(if (gr.contains("ክፍል")) gr else "${gr}ኛ ክፍል", sec)
-        } else {
-            Pair("9ኛ ክፍል", "A")
-        }
+        val (g, s) = parseGradeAndSection(selectedClassString)
+        val gLabel = if (g.isNotEmpty() && g.all { it.isDigit() }) "${g}ኛ ክፍል" else selectedClassString.substringBefore("-").trim()
+        Pair(gLabel.ifEmpty { "9ኛ ክፍል" }, s.ifEmpty { "A" })
     }
 
     val targetGrade = classParts.first
@@ -224,12 +333,6 @@ fun HomeroomRosterView(
     var rosterPrincipalDropdownExpanded by remember { mutableStateOf(false) }
     val signatureTeacherOptions = remember(teachers, defaultTeacherForSection) {
         (listOf(defaultTeacherForSection) + getAvailableSignatureTeachers(teachers)).distinct()
-    }
-
-    // Available homeroom class options
-    val availableClasses = remember(students) {
-        val list = students.map { "${it.grade}-${it.section}" }.distinct().sorted()
-        if (list.isEmpty()) listOf("9ኛ ክፍል-A", "10ኛ ክፍል-A", "11ኛ ክፍል-A", "12ኛ ክፍል-A") else list
     }
 
     var classDropdownExpanded by remember { mutableStateOf(false) }
@@ -1790,39 +1893,83 @@ fun SubjectMarkListView(
     onAddGradeForStudent: (Student, Subject) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val assignedClasses = remember(teacherWorkloads) {
-        teacherWorkloads.map { "${it.grade}-${it.section}" }.distinct()
-    }
-    val assignedSubjectNames = remember(teacherWorkloads) {
-        teacherWorkloads.map { it.subjectName }.distinct()
+    val isTeacherRole = !isAdmin && currentTeacher != null
+
+    val assignedClassKeys = remember(teacherWorkloads, currentTeacher, isTeacherRole) {
+        if (!isTeacherRole) emptySet()
+        else buildSet {
+            teacherWorkloads.forEach { wl ->
+                add(normalizeClassSectionKey(wl.grade, wl.section))
+            }
+            if (isEmpty() && currentTeacher?.isHomeroomTeacher == true && currentTeacher.homeroomClass.isNotBlank()) {
+                add(normalizeClassSectionKey(currentTeacher.homeroomClass))
+            }
+        }
     }
 
-    // Available classes
-    val availableClasses = remember(students, assignedClasses, isAdmin) {
-        val allClasses = students.map { "${it.grade}-${it.section}" }.distinct().sorted()
-        if (isAdmin || assignedClasses.isEmpty()) {
-            if (allClasses.isNotEmpty()) allClasses else listOf("9-A", "9-B", "10-A", "11-A", "12-A")
+    // Available classes (strictly assigned classes + sections for teachers, never all school classes)
+    val availableClasses = remember(students, assignedClassKeys, isTeacherRole) {
+        val allClasses = students
+            .map { formatClassDisplayLabel(normalizeClassSectionKey(it.grade, it.section)) }
+            .distinct()
+            .sorted()
+        if (!isTeacherRole) {
+            if (allClasses.isNotEmpty()) allClasses else listOf("9ኛ ክፍል-A", "9ኛ ክፍል-B", "10ኛ ክፍል-A", "11ኛ ክፍል-A", "12ኛ ክፍል-A")
         } else {
-            val valid = allClasses.filter { assignedClasses.contains(it) }
-            if (valid.isNotEmpty()) valid else allClasses
+            val matchingStudentClasses = allClasses.filter { normalizeClassSectionKey(it) in assignedClassKeys }
+            val directAssignedClasses = assignedClassKeys.map { formatClassDisplayLabel(it) }
+            (matchingStudentClasses + directAssignedClasses).distinct().sorted()
         }
     }
 
     var selectedClassString by remember(availableClasses) {
-        mutableStateOf(availableClasses.firstOrNull() ?: "9-A")
+        mutableStateOf(availableClasses.firstOrNull() ?: "")
     }
 
-    // Available subjects
-    val availableSubjects = remember(subjects, assignedSubjectNames, isAdmin) {
-        if (isAdmin || assignedSubjectNames.isEmpty()) {
+    // Available subjects (strictly assigned subjects only — all unassigned subjects hidden for teachers)
+    val availableSubjects = remember(subjects, teacherWorkloads, selectedClassString, isTeacherRole, currentTeacher) {
+        if (!isTeacherRole) {
             subjects
         } else {
-            val filtered = subjects.filter { s ->
-                assignedSubjectNames.any { asName ->
-                    s.name.contains(asName, ignoreCase = true) || asName.contains(s.name, ignoreCase = true)
-                }
+            val selectedKey = normalizeClassSectionKey(selectedClassString)
+            val classSpecificNames = teacherWorkloads
+                .filter { normalizeClassSectionKey(it.grade, it.section) == selectedKey }
+                .map { it.subjectName.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+            val teacherAllSubjectNames = if (classSpecificNames.isNotEmpty()) {
+                classSpecificNames
+            } else {
+                teacherWorkloads.map { it.subjectName.trim() }.filter { it.isNotBlank() }.distinct()
             }
-            if (filtered.isNotEmpty()) filtered else subjects
+            val effectiveAssignedNames = if (teacherAllSubjectNames.isNotEmpty()) {
+                teacherAllSubjectNames
+            } else {
+                val spec = currentTeacher?.specialization?.trim() ?: ""
+                val isGeneric = spec.isEmpty() || spec == "አጠቃላይ መምህር" || spec == "ረዳት መምህርነት"
+                if (isGeneric) emptyList() else listOf(spec)
+            }
+
+            if (effectiveAssignedNames.isEmpty()) {
+                emptyList()
+            } else {
+                val matchedExisting = subjects.filter { s ->
+                    effectiveAssignedNames.any { asName -> subjectNamesMatch(s.name, asName) }
+                }
+                val unmatchedAssigned = effectiveAssignedNames
+                    .filter { asName -> matchedExisting.none { s -> subjectNamesMatch(s.name, asName) } }
+                    .mapIndexed { idx, asName ->
+                        Subject(
+                            id = -(idx + 1L),
+                            name = asName,
+                            code = "SUB-${idx + 1}",
+                            gradeLevel = selectedClassString.substringBefore("-").ifBlank { "ሁሉም" },
+                            periodsPerWeek = 4,
+                            passingScore = 50
+                        )
+                    }
+                matchedExisting + unmatchedAssigned
+            }
         }
     }
 
@@ -1836,30 +1983,24 @@ fun SubjectMarkListView(
 
     // Identify assigned teacher for the selected subject and class
     val assignedTeacherForSubject = remember(teacherWorkloads, selectedSubject, selectedClassString) {
-        val parts = selectedClassString.split("-")
-        val targetGrade = parts.getOrNull(0) ?: ""
-        val targetSection = parts.getOrNull(1) ?: ""
+        val targetKey = normalizeClassSectionKey(selectedClassString)
         val subName = selectedSubject?.name ?: ""
         teacherWorkloads.firstOrNull { wl ->
-            (wl.subjectName.contains(subName, ignoreCase = true) || subName.contains(wl.subjectName, ignoreCase = true)) &&
-            (targetGrade.isEmpty() || wl.grade.contains(targetGrade, ignoreCase = true) || targetGrade.contains(wl.grade, ignoreCase = true)) &&
-            (targetSection.isEmpty() || wl.section.isEmpty() || wl.section.equals(targetSection, ignoreCase = true))
+            subjectNamesMatch(wl.subjectName, subName) &&
+                (targetKey.isEmpty() || normalizeClassSectionKey(wl.grade, wl.section) == targetKey)
         }
     }
 
     // Verify if active teacher is authorized to enter/edit marks for this subject
-    val isAuthorizedTeacher = remember(currentTeacher, assignedTeacherForSubject, selectedSubject) {
-        if (currentTeacher != null) {
+    val isAuthorizedTeacher = remember(currentTeacher, assignedTeacherForSubject, selectedSubject, availableSubjects) {
+        if (currentTeacher != null && selectedSubject != null && availableSubjects.any { subjectNamesMatch(it.name, selectedSubject!!.name) }) {
             if (assignedTeacherForSubject != null) {
                 assignedTeacherForSubject.teacherId == currentTeacher.id ||
-                assignedTeacherForSubject.teacherName.contains(currentTeacher.fullName, ignoreCase = true) ||
-                currentTeacher.fullName.contains(assignedTeacherForSubject.teacherName, ignoreCase = true)
+                    assignedTeacherForSubject.teacherName.contains(currentTeacher.fullName, ignoreCase = true) ||
+                    currentTeacher.fullName.contains(assignedTeacherForSubject.teacherName, ignoreCase = true)
             } else {
-                val sub = selectedSubject
                 currentTeacher.specialization.isNotBlank() &&
-                sub != null &&
-                (sub.name.contains(currentTeacher.specialization, ignoreCase = true) ||
-                 currentTeacher.specialization.contains(sub.name, ignoreCase = true))
+                    subjectNamesMatch(selectedSubject!!.name, currentTeacher.specialization)
             }
         } else {
             false
@@ -1868,22 +2009,24 @@ fun SubjectMarkListView(
 
     var unauthorizedTeacherAlert by remember { mutableStateOf<String?>(null) }
 
-    // Filter students belonging to this class
+    // Filter students belonging strictly to this class & section
     val classStudents = remember(students, selectedClassString) {
-        val parts = selectedClassString.split("-")
-        val targetGrade = parts.getOrNull(0) ?: "9"
-        val targetSection = parts.getOrNull(1) ?: "A"
-        students.filter { it.grade.equals(targetGrade, ignoreCase = true) && it.section.equals(targetSection, ignoreCase = true) }
+        if (selectedClassString.isBlank()) emptyList()
+        else {
+            val targetKey = normalizeClassSectionKey(selectedClassString)
+            students.filter { normalizeClassSectionKey(it.grade, it.section) == targetKey }
+        }
     }
 
     // Get grades for this class, subject and semester
     val currentSubjectGrades = remember(allGrades, selectedSemester, selectedSubject, classStudents) {
         val studentIds = classStudents.map { it.id }.toSet()
         val subName = selectedSubject?.name ?: ""
-        allGrades.filter {
+        if (subName.isBlank()) emptyList()
+        else allGrades.filter {
             it.semester == selectedSemester &&
-            studentIds.contains(it.studentId) &&
-            (it.subjectName.equals(subName, ignoreCase = true) || it.subjectName.contains(subName.take(4), ignoreCase = true))
+                studentIds.contains(it.studentId) &&
+                subjectNamesMatch(it.subjectName, subName)
         }
     }
 
@@ -1929,6 +2072,16 @@ fun SubjectMarkListView(
             .fillMaxSize()
             .testTag("subject_mark_list_view")
     ) {
+        if (isTeacherRole && (availableClasses.isEmpty() || availableSubjects.isEmpty())) {
+            com.example.ui.components.EmptyStateCard(
+                message = if (isAmharic)
+                    "ለመምህር ${currentTeacher?.fullName ?: ""} ገና የተመደበ ክፍል ወይም የትምህርት ዓይነት የለም። እባክዎ አድሚኑ እንዲመድብልዎ ይጠይቁ።"
+                else
+                    "No class or subject has been assigned to you yet. Please ask the administrator to assign your teaching workload."
+            )
+            return@Column
+        }
+
         // Selection Controls Card
         Card(
             shape = RoundedCornerShape(14.dp),
@@ -1948,7 +2101,7 @@ fun SubjectMarkListView(
                         modifier = Modifier.weight(1f)
                     ) {
                         OutlinedTextField(
-                            value = selectedClassString,
+                            value = selectedClassString.ifEmpty { if (isAmharic) "ክፍል የለም" else "No Class" },
                             onValueChange = {},
                             readOnly = true,
                             label = { Text(if (isAmharic) "ክፍል" else "Class") },

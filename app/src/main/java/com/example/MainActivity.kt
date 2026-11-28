@@ -183,6 +183,7 @@ class MainActivity : ComponentActivity() {
                 val workloadToEdit by viewModel.workloadToEdit.collectAsStateWithLifecycle()
 
                 val showAddGrade by viewModel.showAddGradeDialog.collectAsStateWithLifecycle()
+                val selectedSubjectForGrade by viewModel.selectedSubjectForGrade.collectAsStateWithLifecycle()
                 val showAssessmentSchemeDialog by viewModel.showAssessmentSchemeDialog.collectAsStateWithLifecycle()
                 val assessmentScheme by viewModel.assessmentScheme.collectAsStateWithLifecycle()
                 val showImportExport by viewModel.showImportExportDialog.collectAsStateWithLifecycle()
@@ -361,17 +362,50 @@ class MainActivity : ComponentActivity() {
                                 }
 
                             SchoolNavTab.STUDENTS -> {
+                                val teacherAllowedClassKeys = remember(isTeacher, teacherWorkloads, currentTeacher) {
+                                    if (!isTeacher) emptySet()
+                                    else buildSet {
+                                        teacherWorkloads.forEach {
+                                            add(com.example.ui.screens.normalizeClassSectionKey(it.grade, it.section))
+                                        }
+                                        val ct = currentTeacher
+                                        if (ct?.isHomeroomTeacher == true && ct.homeroomClass.isNotBlank()) {
+                                            add(com.example.ui.screens.normalizeClassSectionKey(ct.homeroomClass))
+                                        }
+                                    }
+                                }
+                                val scopedStudents = remember(students, isTeacher, teacherAllowedClassKeys) {
+                                    if (!isTeacher) students
+                                    else students.filter {
+                                        com.example.ui.screens.normalizeClassSectionKey(it.grade, it.section) in teacherAllowedClassKeys
+                                    }
+                                }
+                                val scopedAvailableGrades = remember(availableGrades, isTeacher, teacherAllowedClassKeys) {
+                                    if (!isTeacher) availableGrades
+                                    else {
+                                        val nums = teacherAllowedClassKeys.map { it.substringBefore("-") }.distinct()
+                                        val gradeLabels = nums.map { num ->
+                                            availableGrades.firstOrNull { it != "ሁሉም" && com.example.ui.screens.normalizeGradeNumber(it) == num }
+                                                ?: if (num.all { it.isDigit() }) "${num}ኛ ክፍል" else num
+                                        }
+                                        if (gradeLabels.size > 1) listOf("ሁሉም") + gradeLabels else gradeLabels
+                                    }
+                                }
+                                val scopedSections = remember(viewModel.sectionOptions, isTeacher, teacherAllowedClassKeys) {
+                                    if (!isTeacher) viewModel.sectionOptions
+                                    else teacherAllowedClassKeys.map { it.substringAfter("-", "A") }.distinct().sorted()
+                                }
                                 StudentsScreen(
-                                    students = students,
+                                    students = scopedStudents,
                                     searchQuery = studentQuery,
                                     onSearchChange = { viewModel.studentSearchQuery.value = it },
                                     gradeFilter = studentGradeFilter,
                                     onGradeFilterChange = { viewModel.selectedGradeFilter.value = it },
                                     sectionFilter = studentSectionFilter,
                                     onSectionFilterChange = { viewModel.selectedSectionFilter.value = it },
-                                    availableGrades = availableGrades,
+                                    availableGrades = scopedAvailableGrades,
                                     formGradeOptions = formGradeOptions,
-                                    sectionOptions = viewModel.sectionOptions,
+                                    sectionOptions = scopedSections,
                                     isAmharic = isAmharic,
                                     onAddStudentClick = { viewModel.showAddStudentDialog.value = true },
                                     onEditStudentClick = { student ->
@@ -476,6 +510,8 @@ class MainActivity : ComponentActivity() {
                                     teachers = teachers,
                                     subjects = subjects,
                                     isAmharic = isAmharic,
+                                    isAdmin = isAdmin,
+                                    currentTeacher = currentTeacher,
                                     onAddWorkloadClick = { viewModel.showAddWorkloadDialog.value = true },
                                     onEditWorkloadClick = { wl ->
                                         viewModel.workloadToEdit.value = wl
@@ -506,7 +542,15 @@ class MainActivity : ComponentActivity() {
                                     teacherWorkloads = teacherWorkloads,
                                     assessmentScheme = assessmentScheme,
                                     onConfigureSchemeClick = { viewModel.showAssessmentSchemeDialog.value = true },
-                                    onAddGradeClick = { viewModel.showAddGradeDialog.value = true },
+                                    onAddGradeClick = {
+                                        viewModel.selectedSubjectForGrade.value = null
+                                        viewModel.showAddGradeDialog.value = true
+                                    },
+                                    onAddGradeForSubjectClick = { student, subjectName ->
+                                        viewModel.selectStudentForGrades(student)
+                                        viewModel.selectedSubjectForGrade.value = subjectName
+                                        viewModel.showAddGradeDialog.value = true
+                                    },
                                     onDeleteGradeClick = { grade ->
                                         viewModel.deleteGrade(grade)
                                     },
@@ -1340,13 +1384,30 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showAddGrade && (selectedStudentForGrades ?: students.firstOrNull()) != null) {
+                    val targetStudent = selectedStudentForGrades ?: (if (isStudent) currentStudent else null) ?: students.first()
+                    val targetClassKey = com.example.ui.screens.normalizeClassSectionKey(targetStudent.grade, targetStudent.section)
+                    val classScopedSubjects = teacherWorkloads
+                        .filter { com.example.ui.screens.normalizeClassSectionKey(it.grade, it.section) == targetClassKey }
+                        .map { it.subjectName }
+                        .distinct()
+                    val teacherAssignedSubjects = if (classScopedSubjects.isNotEmpty()) {
+                        classScopedSubjects
+                    } else {
+                        teacherWorkloads.map { it.subjectName }.distinct()
+                    }
                     GradeFormDialog(
-                        student = (selectedStudentForGrades ?: (if (isStudent) currentStudent else null) ?: students.first()),
+                        student = targetStudent,
                         subjects = subjects,
                         isAmharic = isAmharic,
-                        assignedSubjectNames = if (isAdmin) emptyList() else teacherWorkloads.map { it.subjectName },
+                        assignedSubjectNames = if (isAdmin) emptyList() else teacherAssignedSubjects,
+                        isTeacherRole = isTeacher && !isAdmin,
+                        preselectedSubjectName = selectedSubjectForGrade,
+                        teacherSpecialization = currentTeacher?.specialization ?: "",
                         assessmentScheme = assessmentScheme,
-                        onDismiss = { viewModel.showAddGradeDialog.value = false },
+                        onDismiss = {
+                            viewModel.showAddGradeDialog.value = false
+                            viewModel.selectedSubjectForGrade.value = null
+                        },
                         onSave = { grade ->
                             viewModel.saveGrade(grade)
                         }

@@ -141,34 +141,49 @@ fun AttendanceScreen(
     // Dialog state for configuring role schedules
     var showRoleScheduleDialog by remember { mutableStateOf(false) }
 
-    val assignedGrades = remember(teacherWorkloads) {
-        val list = teacherWorkloads.map { it.grade }.distinct()
-        if (list.isEmpty() && currentTeacher?.isHomeroomTeacher == true && currentTeacher.homeroomClass.isNotBlank()) {
-            listOf(currentTeacher.homeroomClass.split("-").firstOrNull() ?: "9ኛ ክፍል")
-        } else list
+    val teacherAllowedClassKeys = remember(teacherWorkloads, currentTeacher, isTeacher) {
+        if (!isTeacher) emptySet()
+        else buildSet {
+            teacherWorkloads.forEach { wl ->
+                add(normalizeClassSectionKey(wl.grade, wl.section))
+            }
+            if (currentTeacher?.isHomeroomTeacher == true && currentTeacher.homeroomClass.isNotBlank()) {
+                add(normalizeClassSectionKey(currentTeacher.homeroomClass))
+            }
+        }
     }
 
-    val usableGrades = remember(isTeacher, assignedGrades, availableGrades) {
-        if (isTeacher && assignedGrades.isNotEmpty()) assignedGrades
-        else availableGrades.filter { it != "ሁሉም" }
+    val usableGrades = remember(isTeacher, teacherAllowedClassKeys, availableGrades) {
+        if (!isTeacher) {
+            availableGrades.filter { it != "ሁሉም" }
+        } else {
+            val allowedNums = teacherAllowedClassKeys.map { it.substringBefore("-") }.distinct()
+            allowedNums.map { num ->
+                availableGrades.firstOrNull { it != "ሁሉም" && normalizeGradeNumber(it) == num }
+                    ?: if (num.all { it.isDigit() }) "${num}ኛ ክፍል" else num
+            }
+        }
     }
 
     var selectedGrade by remember(usableGrades) {
-        mutableStateOf(usableGrades.firstOrNull() ?: "1ኛ ክፍል")
+        mutableStateOf(usableGrades.firstOrNull() ?: "")
     }
 
-    val assignedSections = remember(teacherWorkloads, selectedGrade) {
-        val list = teacherWorkloads.filter { it.grade == selectedGrade }.map { it.section }.distinct()
-        if (list.isEmpty()) sectionOptions else list
-    }
-
-    val usableSections = remember(isTeacher, assignedSections, sectionOptions) {
-        if (isTeacher && assignedSections.isNotEmpty()) assignedSections
-        else sectionOptions
+    val usableSections = remember(isTeacher, teacherAllowedClassKeys, selectedGrade, sectionOptions) {
+        if (!isTeacher) {
+            sectionOptions
+        } else {
+            val selNum = normalizeGradeNumber(selectedGrade)
+            teacherAllowedClassKeys
+                .filter { it.substringBefore("-") == selNum }
+                .map { it.substringAfter("-", "A") }
+                .distinct()
+                .sorted()
+        }
     }
 
     var selectedSection by remember(usableSections) {
-        mutableStateOf(usableSections.firstOrNull() ?: "A")
+        mutableStateOf(usableSections.firstOrNull() ?: "")
     }
     val currentDate = "2017-02-16" // Ethiopian Academic Year Date
 

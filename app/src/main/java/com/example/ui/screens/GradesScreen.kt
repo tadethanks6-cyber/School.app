@@ -53,6 +53,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,6 +101,7 @@ fun GradesScreen(
     assessmentScheme: AssessmentScheme = AssessmentScheme.MOE_STANDARD,
     onConfigureSchemeClick: (() -> Unit)? = null,
     onAddGradeClick: () -> Unit,
+    onAddGradeForSubjectClick: ((Student, String) -> Unit)? = null,
     onDeleteGradeClick: (StudentGrade) -> Unit,
     schoolLogoUri: String = "",
     schoolNameAm: String = "ዲሊጀንት ትምህርት ቤት",
@@ -120,37 +122,61 @@ fun GradesScreen(
 
     // Tab switcher: 0 = Subject Mark List, 1 = Homeroom Roster Table, 2 = Individual Student Card
     val isHomeroomTeacher = currentTeacher?.isHomeroomTeacher == true
-    var gradesViewMode by remember { mutableStateOf(if (isHomeroomTeacher && !isAdmin) 1 else 0) }
-
     val isTeacherRole = !isAdmin && currentTeacher != null
-    val assignedClasses = remember(teacherWorkloads) {
-        teacherWorkloads.map { "${it.grade}-${it.section}" }.distinct()
+    val canSeeRosterTab = isAdmin || isHomeroomTeacher
+    var gradesViewMode by remember(canSeeRosterTab) { mutableStateOf(if (isHomeroomTeacher && !isAdmin) 1 else 0) }
+
+    val assignedClassKeys = remember(teacherWorkloads, currentTeacher, isTeacherRole) {
+        if (!isTeacherRole) emptySet()
+        else buildSet {
+            teacherWorkloads.forEach { add(normalizeClassSectionKey(it.grade, it.section)) }
+            if (isEmpty() && currentTeacher?.isHomeroomTeacher == true && currentTeacher.homeroomClass.isNotBlank()) {
+                add(normalizeClassSectionKey(currentTeacher.homeroomClass))
+            }
+        }
     }
-    val assignedSubjectNames = remember(teacherWorkloads) {
-        teacherWorkloads.map { it.subjectName }.distinct()
+    val assignedSubjectNames = remember(teacherWorkloads, currentTeacher, isTeacherRole) {
+        if (!isTeacherRole) emptyList()
+        else {
+            val fromWl = teacherWorkloads.map { it.subjectName.trim() }.filter { it.isNotBlank() }.distinct()
+            if (fromWl.isNotEmpty()) fromWl
+            else {
+                val spec = currentTeacher?.specialization?.trim() ?: ""
+                val isGeneric = spec.isEmpty() || spec == "አጠቃላይ መምህር" || spec == "ረዳት መምህርነት"
+                if (isGeneric) emptyList() else listOf(spec)
+            }
+        }
     }
 
-    // Filter students strictly if teacher or student is logged in
-    val visibleStudents = remember(students, isTeacherRole, isStudent, currentStudent, assignedClasses, currentTeacher) {
+    // Filter students strictly if teacher or student is logged in (never fall back to other classes' students)
+    val visibleStudents = remember(students, isTeacherRole, isStudent, currentStudent, assignedClassKeys) {
         when {
             isStudent -> listOfNotNull(currentStudent ?: selectedStudent ?: students.firstOrNull())
-            isTeacherRole && assignedClasses.isNotEmpty() -> {
-                val list = students.filter { s ->
-                    assignedClasses.contains("${s.grade}-${s.section}") ||
-                    (currentTeacher?.isHomeroomTeacher == true && s.grade == currentTeacher.homeroomClass)
-                }
-                if (list.isEmpty()) students else list
+            isTeacherRole -> students.filter { s ->
+                normalizeClassSectionKey(s.grade, s.section) in assignedClassKeys
             }
             else -> students
         }
     }
 
-    // Grades visible on the report card
-    val allowedGrades = grades
+    // Grades visible on the report card / student card (non-homeroom teachers strictly see only their assigned subjects)
+    val allowedGrades = remember(grades, isTeacherRole, isHomeroomTeacher, assignedSubjectNames) {
+        if (isTeacherRole && !isHomeroomTeacher) {
+            grades.filter { g -> assignedSubjectNames.any { asSub -> subjectNamesMatch(g.subjectName, asSub) } }
+        } else {
+            grades
+        }
+    }
 
     val filteredGrades = allowedGrades.filter { it.semester == selectedSemester }
     val totalScore = filteredGrades.sumOf { it.totalScore.toDouble() }
     val averageScore = if (filteredGrades.isNotEmpty()) totalScore / filteredGrades.size else 0.0
+
+    LaunchedEffect(visibleStudents, selectedStudent?.id) {
+        if (visibleStudents.isNotEmpty() && (selectedStudent == null || visibleStudents.none { it.id == selectedStudent.id })) {
+            onSelectStudent(visibleStudents.first())
+        }
+    }
 
     Box(
         modifier = modifier
@@ -295,10 +321,16 @@ fun GradesScreen(
                 }
             }
 
-            // Mode Switcher: 0 = Subject Mark List, 1 = Homeroom Roster Table, 2 = Individual Student Card
+            // Mode Switcher: 0 = Subject Mark List, 1 = Homeroom Roster Table (Admin & Homeroom only), 2 = Individual Student Card
             if (!isStudent) {
+                val effectiveMode = if (!canSeeRosterTab && gradesViewMode == 1) 0 else gradesViewMode
+                val selectedTabIdx = when {
+                    canSeeRosterTab -> effectiveMode
+                    effectiveMode == 2 -> 1
+                    else -> 0
+                }
                 TabRow(
-                    selectedTabIndex = gradesViewMode,
+                    selectedTabIndex = selectedTabIdx,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
@@ -308,7 +340,7 @@ fun GradesScreen(
                         .testTag("grades_tab_mode_switcher")
                 ) {
                     Tab(
-                        selected = gradesViewMode == 0,
+                        selected = effectiveMode == 0,
                         onClick = { gradesViewMode = 0 },
                         text = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -321,37 +353,39 @@ fun GradesScreen(
                             }
                         }
                     )
-                    Tab(
-                        selected = gradesViewMode == 1,
-                        onClick = { gradesViewMode = 1 },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("📋 ", fontSize = 13.sp)
-                                Text(
-                                    if (isAmharic) "የክፍል ኃላፊ ሮስተር" else "Roster",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (isHomeroomTeacher) {
-                                    Surface(
-                                        color = EthioGreen,
-                                        shape = RoundedCornerShape(4.dp),
-                                        modifier = Modifier.padding(start = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isAmharic) "ኃላፊ" else "HR",
-                                            color = Color.White,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                        )
+                    if (canSeeRosterTab) {
+                        Tab(
+                            selected = effectiveMode == 1,
+                            onClick = { gradesViewMode = 1 },
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("📋 ", fontSize = 13.sp)
+                                    Text(
+                                        if (isAmharic) "የክፍል ኃላፊ ሮስተር" else "Roster",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (isHomeroomTeacher) {
+                                        Surface(
+                                            color = EthioGreen,
+                                            shape = RoundedCornerShape(4.dp),
+                                            modifier = Modifier.padding(start = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isAmharic) "ኃላፊ" else "HR",
+                                                color = Color.White,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                    )
+                        )
+                    }
                     Tab(
-                        selected = gradesViewMode == 2,
+                        selected = effectiveMode == 2,
                         onClick = { gradesViewMode = 2 },
                         text = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -367,8 +401,9 @@ fun GradesScreen(
                 }
             }
 
+            val activeMode = if (!canSeeRosterTab && gradesViewMode == 1) 0 else gradesViewMode
             when {
-                gradesViewMode == 0 && !isStudent -> {
+                activeMode == 0 && !isStudent -> {
                     // Dedicated Subject Continuous Assessment Mark List (Quiz + Homework + Mid + Final = 100)
                     SubjectMarkListView(
                         students = students,
@@ -379,14 +414,18 @@ fun GradesScreen(
                         isAdmin = isAdmin,
                         currentTeacher = currentTeacher,
                         teacherWorkloads = teacherWorkloads,
-                        onAddGradeForStudent = { student, _ ->
-                            onSelectStudent(student)
-                            onAddGradeClick()
+                        onAddGradeForStudent = { student, subject ->
+                            if (onAddGradeForSubjectClick != null) {
+                                onAddGradeForSubjectClick(student, subject.name)
+                            } else {
+                                onSelectStudent(student)
+                                onAddGradeClick()
+                            }
                         },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                gradesViewMode == 1 && !isStudent -> {
+                activeMode == 1 && !isStudent && canSeeRosterTab -> {
                     // Dedicated Homeroom Roster View (Strictly aggregates each subject's 100% total from the Mark List)
                     HomeroomRosterView(
                         students = students,
@@ -397,6 +436,7 @@ fun GradesScreen(
                         isAdmin = isAdmin,
                         currentTeacher = currentTeacher,
                         teachers = teachers,
+                        teacherWorkloads = teacherWorkloads,
                         onViewReportCard = { student, stGrades, rank, total, teacherName, principalName ->
                             activeReportCardStudent = student
                             activeReportCardGrades = stGrades
@@ -860,22 +900,54 @@ fun GradeFormDialog(
     subjects: List<Subject>,
     isAmharic: Boolean,
     assignedSubjectNames: List<String> = emptyList(),
+    isTeacherRole: Boolean = false,
+    preselectedSubjectName: String? = null,
+    teacherSpecialization: String = "",
     assessmentScheme: AssessmentScheme = AssessmentScheme.MOE_STANDARD,
     onDismiss: () -> Unit,
     onSave: (StudentGrade) -> Unit
 ) {
-    val allowedSubjects = remember(subjects, assignedSubjectNames) {
-        if (assignedSubjectNames.isEmpty()) subjects
-        else {
-            val filtered = subjects.filter { s ->
-                assignedSubjectNames.any { asSub ->
-                    s.name.contains(asSub, ignoreCase = true) || asSub.contains(s.name, ignoreCase = true)
-                }
+    val allowedSubjects = remember(subjects, assignedSubjectNames, isTeacherRole, teacherSpecialization, student) {
+        if (!isTeacherRole && assignedSubjectNames.isEmpty()) {
+            subjects
+        } else {
+            val cleanAssigned = assignedSubjectNames.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            val effectiveNames = if (cleanAssigned.isNotEmpty()) {
+                cleanAssigned
+            } else {
+                val spec = teacherSpecialization.trim()
+                val isGeneric = spec.isEmpty() || spec == "አጠቃላይ መምህር" || spec == "ረዳት መምህርነት"
+                if (isGeneric) emptyList() else listOf(spec)
             }
-            if (filtered.isEmpty()) subjects else filtered
+            if (effectiveNames.isEmpty()) {
+                emptyList()
+            } else {
+                val matchedExisting = subjects.filter { s ->
+                    effectiveNames.any { asSub -> subjectNamesMatch(s.name, asSub) }
+                }
+                val unmatchedAssigned = effectiveNames
+                    .filter { asSub -> matchedExisting.none { s -> subjectNamesMatch(s.name, asSub) } }
+                    .mapIndexed { idx, asSub ->
+                        Subject(
+                            id = -(idx + 100L),
+                            name = asSub,
+                            code = "SUB-${idx + 1}",
+                            gradeLevel = student.grade,
+                            periodsPerWeek = 4,
+                            passingScore = 50
+                        )
+                    }
+                matchedExisting + unmatchedAssigned
+            }
         }
     }
-    var selectedSubject by remember { mutableStateOf(allowedSubjects.firstOrNull()) }
+    var selectedSubject by remember(allowedSubjects, preselectedSubjectName) {
+        mutableStateOf(
+            allowedSubjects.firstOrNull {
+                !preselectedSubjectName.isNullOrBlank() && subjectNamesMatch(it.name, preselectedSubjectName)
+            } ?: allowedSubjects.firstOrNull()
+        )
+    }
     var semester by remember { mutableStateOf("1ኛ ሴሚስተር") }
     var quiz by remember { mutableStateOf("") }
     var assignment by remember { mutableStateOf("") }
@@ -886,7 +958,7 @@ fun GradeFormDialog(
 
     val handleSave = {
         if (selectedSubject == null) {
-            errorMsg = if (isAmharic) "የትምህርት ዓይነት ይምረጡ" else "Select subject"
+            errorMsg = if (isAmharic) "የተመደበልዎ የትምህርት ዓይነት የለም" else "No assigned subject available"
         } else {
             val q = quiz.toFloatOrNull() ?: 0f
             val a = assignment.toFloatOrNull() ?: 0f
@@ -950,6 +1022,7 @@ fun GradeFormDialog(
                     actions = {
                         Button(
                             onClick = { handleSave() },
+                            enabled = allowedSubjects.isNotEmpty(),
                             colors = ButtonDefaults.buttonColors(containerColor = GoldAccent),
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier
@@ -1009,33 +1082,52 @@ fun GradeFormDialog(
                     }
                 }
 
-                // Subject picker
-                ExposedDropdownMenuBox(
-                    expanded = subjectExpanded,
-                    onExpandedChange = { subjectExpanded = !subjectExpanded }
-                ) {
-                    OutlinedTextField(
-                        value = selectedSubject?.name ?: (if (isAmharic) "የትምህርት ዓይነት ምረጥ" else "Select Subject"),
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(if (isAmharic) "የትምህርት ዓይነት *" else "Subject *") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subjectExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor()
-                    )
-                    ExposedDropdownMenu(
-                        expanded = subjectExpanded,
-                        onDismissRequest = { subjectExpanded = false }
+                if (allowedSubjects.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = EthioRed.copy(alpha = 0.12f),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        allowedSubjects.forEach { s ->
-                            DropdownMenuItem(
-                                text = { Text(s.name) },
-                                onClick = {
-                                    selectedSubject = s
-                                    subjectExpanded = false
-                                }
-                            )
+                        Text(
+                            text = if (isAmharic)
+                                "ለዚህ ክፍል የተመደበልዎ የትምህርት ዓይነት የለም። እባክዎ አድሚኑ እንዲመድብልዎ ይጠይቁ።"
+                            else
+                                "No subjects assigned to you for this class. Please contact the admin.",
+                            color = EthioRed,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                } else {
+                    // Subject picker
+                    ExposedDropdownMenuBox(
+                        expanded = subjectExpanded,
+                        onExpandedChange = { subjectExpanded = !subjectExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedSubject?.name ?: (if (isAmharic) "የትምህርት ዓይነት ምረጥ" else "Select Subject"),
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(if (isAmharic) "የትምህርት ዓይነት *" else "Subject *") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subjectExpanded) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = subjectExpanded,
+                            onDismissRequest = { subjectExpanded = false }
+                        ) {
+                            allowedSubjects.forEach { s ->
+                                DropdownMenuItem(
+                                    text = { Text(s.name) },
+                                    onClick = {
+                                        selectedSubject = s
+                                        subjectExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -1111,6 +1203,7 @@ fun GradeFormDialog(
 
                 Button(
                     onClick = { handleSave() },
+                    enabled = allowedSubjects.isNotEmpty(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()

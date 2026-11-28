@@ -95,9 +95,19 @@ fun WorkloadScreen(
     val effectiveWorkloads = remember(workloads, isTeacherRole, currentTeacher) {
         if (!isTeacherRole) workloads
         else {
-            val my = workloads.filter { it.teacherId == currentTeacher?.id || it.teacherName.contains(currentTeacher?.fullName ?: "") || (currentTeacher?.fullName ?: "").contains(it.teacherName) }
-            if (my.isEmpty()) workloads else my
+            val tName = currentTeacher?.fullName?.trim()?.lowercase() ?: ""
+            workloads.filter { wl ->
+                (currentTeacher != null && currentTeacher.id > 0 && wl.teacherId == currentTeacher.id) ||
+                    (tName.isNotEmpty() && (
+                        wl.teacherName.trim().equals(tName, ignoreCase = true) ||
+                        wl.teacherName.trim().lowercase().contains(tName) ||
+                        tName.contains(wl.teacherName.trim().lowercase())
+                    ))
+            }
         }
+    }
+    val effectiveTeachers = remember(teachers, isTeacherRole, currentTeacher) {
+        if (!isTeacherRole) teachers else listOfNotNull(currentTeacher)
     }
     var selectedViewMode by remember { mutableStateOf(if (isTeacherRole) 1 else 0) } // 0: By Teacher, 1: All Allotments
     var workloadToDelete by remember { mutableStateOf<TeacherWorkload?>(null) }
@@ -192,7 +202,7 @@ fun WorkloadScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val totalWeeklyPeriods = workloads.sumOf { it.periodsPerWeek }
+            val totalWeeklyPeriods = effectiveWorkloads.sumOf { it.periodsPerWeek }
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -221,7 +231,7 @@ fun WorkloadScreen(
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Text(
-                            text = "${workloads.size} " + (if (isAmharic) "ክፍሎች" else "assignments"),
+                            text = "${effectiveWorkloads.size} " + (if (isAmharic) "ክፍሎች" else "assignments"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -233,19 +243,25 @@ fun WorkloadScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (workloads.isEmpty()) {
+            if (effectiveWorkloads.isEmpty()) {
                 EmptyStateCard(
-                    message = if (isAmharic) "ምንም የተመደበ የሥራ ክፍፍል የለም። ለመመደብ + ይጫኑ" else "No workload allocations found. Press + to assign"
+                    message = if (isTeacherRole) {
+                        if (isAmharic) "ለእርስዎ ገና የተመደበ ክፍል እና የትምህርት ዓይነት የለም።" else "No classes or subjects have been assigned to you yet."
+                    } else {
+                        if (isAmharic) "ምንም የተመደበ የሥራ ክፍፍል የለም። ለመመደብ + ይጫኑ" else "No workload allocations found. Press + to assign"
+                    }
                 )
             } else if (selectedViewMode == 0) {
                 // Grouped by Teacher
-                val groupedByTeacher = workloads.groupBy { it.teacherId }
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(teachers, key = { it.id }) { teacher ->
-                        val teacherLoads = groupedByTeacher[teacher.id] ?: emptyList()
+                    items(effectiveTeachers, key = { it.id }) { teacher ->
+                        val teacherLoads = effectiveWorkloads.filter { wl ->
+                            wl.teacherId == teacher.id ||
+                                wl.teacherName.trim().equals(teacher.fullName.trim(), ignoreCase = true)
+                        }
                         val teacherTotalPeriods = teacherLoads.sumOf { it.periodsPerWeek }
 
                         Card(
@@ -341,27 +357,29 @@ fun WorkloadScreen(
                                                         fontWeight = FontWeight.Bold,
                                                         color = MaterialTheme.colorScheme.primary
                                                     )
-                                                    IconButton(
-                                                        onClick = { onEditWorkloadClick(wl) },
-                                                        modifier = Modifier.size(28.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Edit,
-                                                            contentDescription = "Edit",
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(14.dp)
-                                                        )
-                                                    }
-                                                    IconButton(
-                                                        onClick = { workloadToDelete = wl },
-                                                        modifier = Modifier.size(28.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Delete,
-                                                            contentDescription = "Delete",
-                                                            tint = EthioRed,
-                                                            modifier = Modifier.size(14.dp)
-                                                        )
+                                                    if (!isTeacherRole) {
+                                                        IconButton(
+                                                            onClick = { onEditWorkloadClick(wl) },
+                                                            modifier = Modifier.size(28.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Edit,
+                                                                contentDescription = "Edit",
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(14.dp)
+                                                            )
+                                                        }
+                                                        IconButton(
+                                                            onClick = { workloadToDelete = wl },
+                                                            modifier = Modifier.size(28.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Delete,
+                                                                contentDescription = "Delete",
+                                                                tint = EthioRed,
+                                                                modifier = Modifier.size(14.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -388,10 +406,11 @@ fun WorkloadScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(workloads, key = { it.id }) { wl ->
+                    items(effectiveWorkloads, key = { it.id }) { wl ->
                         WorkloadCardItem(
                             workload = wl,
                             isAmharic = isAmharic,
+                            showActions = !isTeacherRole,
                             onEdit = { onEditWorkloadClick(wl) },
                             onDelete = { workloadToDelete = wl }
                         )
@@ -403,19 +422,21 @@ fun WorkloadScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = onAddWorkloadClick,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-                .testTag("fab_add_workload")
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = if (isAmharic) "ሥራ መድብ" else "Assign Workload"
-            )
+        if (!isTeacherRole) {
+            FloatingActionButton(
+                onClick = onAddWorkloadClick,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .testTag("fab_add_workload")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = if (isAmharic) "ሥራ መድብ" else "Assign Workload"
+                )
+            }
         }
     }
 
@@ -458,6 +479,7 @@ fun WorkloadScreen(
 fun WorkloadCardItem(
     workload: TeacherWorkload,
     isAmharic: Boolean,
+    showActions: Boolean = true,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -539,22 +561,24 @@ fun WorkloadCardItem(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete",
-                            tint = EthioRed,
-                            modifier = Modifier.size(16.dp)
-                        )
+                if (showActions) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete",
+                                tint = EthioRed,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }

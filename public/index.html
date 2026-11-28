@@ -718,7 +718,7 @@
           </div>
           <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
             <button class="btn-primary" onclick="openAddGradeModal()">➕ ውጤት አስገባ (Add Grade)</button>
-            <button class="btn-accent" onclick="openSchemeModal()">⚙️ ስርዓተ-ትምህርት አዋቅር (ርዕሰ መ/ር & አድሚን)</button>
+            <button id="btnGradesOpenScheme" class="btn-accent" onclick="openSchemeModal()">⚙️ ስርዓተ-ትምህርት አዋቅር (ርዕሰ መ/ር & አድሚን)</button>
           </div>
         </div>
 
@@ -727,20 +727,32 @@
           💡 <strong>የማርክ ሊስት እና የሮስተር ልዩነት፦</strong> ይህ ሰንጠረዥ የመምህሩ ራሱን የቻለ ዝርዝር ተከታታይ ምዘና ማርክ ሊስት ነው። የክፍል ኃላፊው ሮስተር ከዚህ ማርክ ሊስት ላይ <strong>የ100% ድምር ውጤትን ብቻ</strong> በመውሰድ አጠቃላይ የክፍል ደረጃ፣ ጠቅላላ ድምር እና አማካይ ያሰላል።
         </div>
 
-        <div style="margin-bottom:0.85rem; display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
-          <label style="font-size:0.8rem; font-weight:600; color:#475569;">የትምህርት ዓይነት ምረጥ (Filter Subject):</label>
-          <select id="gradeSubjectFilter" class="form-control" style="width:auto; min-width:200px;" onchange="renderGrades()">
-            <option value="Mathematics">ሒሳብ (Mathematics)</option>
-            <option value="English">እንግሊዝኛ (English)</option>
-            <option value="Physics">ፊዚክስ (Physics)</option>
-            <option value="Chemistry">ኬሚስትሪ (Chemistry)</option>
-            <option value="Biology">ባዮሎጂ (Biology)</option>
-            <option value="Civics">ስነ-ዜጋ (Civics)</option>
-            <option value="History">ታሪክ (History)</option>
-            <option value="Geography">ጆግራፊ (Geography)</option>
-            <option value="Amharic">አማርኛ (Amharic)</option>
-            <option value="IT">መረጃ ቴክኖሎጂ (IT)</option>
-          </select>
+        <div id="subjectAssignedTeacherBanner" style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:8px; padding:0.55rem 0.9rem; margin-bottom:0.75rem; font-size:0.8rem; color:#1E293B; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem;">
+          <span>👨‍🏫 የሚያስተምሩት መምህር እና የትምህርት ዓይነት</span>
+        </div>
+
+        <div style="margin-bottom:0.85rem; display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+          <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+            <label style="font-size:0.8rem; font-weight:600; color:#475569;">ክፍል እና ሴክሽን (Class):</label>
+            <select id="gradeClassFilter" class="form-control" style="width:auto; min-width:160px; font-weight:600;" onchange="renderGrades()">
+              <option value="ALL">ሁሉም ክፍሎች</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+            <label style="font-size:0.8rem; font-weight:600; color:#475569;">የትምህርት ዓይነት ምረጥ (Filter Subject):</label>
+            <select id="gradeSubjectFilter" class="form-control" style="width:auto; min-width:210px; font-weight:600;" onchange="renderGrades()">
+              <option value="Mathematics">ሒሳብ (Mathematics)</option>
+              <option value="English">እንግሊዝኛ (English)</option>
+              <option value="Physics">ፊዚክስ (Physics)</option>
+              <option value="Chemistry">ኬሚስትሪ (Chemistry)</option>
+              <option value="Biology">ባዮሎጂ (Biology)</option>
+              <option value="Civics">ስነ-ዜጋ (Civics)</option>
+              <option value="History">ታሪክ (History)</option>
+              <option value="Geography">ጆግራፊ (Geography)</option>
+              <option value="Amharic">አማርኛ (Amharic)</option>
+              <option value="IT">መረጃ ቴክኖሎጂ (IT)</option>
+            </select>
+          </div>
         </div>
         <div class="table-responsive">
           <table>
@@ -5429,6 +5441,159 @@
       return r.includes('ርዕሰ መምህር') || r.includes('ምክትል') || r.includes('principal') || r.includes('admin') || r.includes('አድሚን') || email.includes('admin');
     }
 
+    function canonicalSubjectKeyWeb(subName) {
+      const s = String(subName || '').trim().toLowerCase();
+      if (!s) return '';
+      if (s.includes('math') || s.includes('ሂሳብ') || s.includes('ሒሳብ')) return 'math';
+      if (s.includes('eng') || s.includes('እንግሊዝ')) return 'english';
+      if (s.includes('amh') || s.includes('አማርኛ')) return 'amharic';
+      if (s.includes('general science') || s.includes('አጠቃላይ ሳይንስ')) return 'general_science';
+      if (s.includes('environmental') || s.includes('አካባቢ ሳይንስ')) return 'env_science';
+      if (s.includes('phys') || s.includes('ፊዚክስ')) return 'physics';
+      if (s.includes('chem') || s.includes('ኬሚስትሪ')) return 'chemistry';
+      if (s.includes('bio') || s.includes('ባዮሎጂ')) return 'biology';
+      if (s.includes('social') || s.includes('ማህበራዊ') || s.includes('ህብረተሰብ')) return 'social';
+      if (s.includes('civic') || s.includes('citizen') || s.includes('ዜጋ') || s.includes('ዜግነት')) return 'civics';
+      if (s.includes('hist') || s.includes('ታሪክ')) return 'history';
+      if (s.includes('geo') || s.includes('ጆግራ')) return 'geography';
+      if (s === 'it' || s === 'ict' || s.includes('(it)') || s.includes('ኢንፎርሜሽን') || s.includes('መረጃ ቴክኖሎጂ')) return 'it';
+      if (s.includes('art') || s.includes('ስነ-ጥበብ')) return 'art';
+      if (s.includes('hpe') || s.includes('ሰውነት ማጎልመሻ')) return 'hpe';
+      return s;
+    }
+
+    function subjectsMatchWeb(a, b) {
+      const ca = String(a || '').trim().toLowerCase();
+      const cb = String(b || '').trim().toLowerCase();
+      if (!ca || !cb) return false;
+      if (ca === cb) return true;
+      const ka = canonicalSubjectKeyWeb(ca);
+      const kb = canonicalSubjectKeyWeb(cb);
+      if (ka && ka === kb) return true;
+      return (ca.length >= 3 && cb.length >= 3 && (ca.includes(cb) || cb.includes(ca)));
+    }
+
+    function getSubjectDisplayLabelWeb(subName) {
+      const map = {
+        math: 'ሒሳብ (Mathematics)',
+        english: 'እንግሊዝኛ (English)',
+        amharic: 'አማርኛ (Amharic)',
+        general_science: 'አጠቃላይ ሳይንስ (General Science)',
+        env_science: 'የአካባቢ ሳይንስ (Environmental Science)',
+        physics: 'ፊዚክስ (Physics)',
+        chemistry: 'ኬሚስትሪ (Chemistry)',
+        biology: 'ባዮሎጂ (Biology)',
+        social: 'ማህበራዊ ሳይንስ (Social Studies)',
+        civics: 'ስነ-ዜጋ (Civics)',
+        history: 'ታሪክ (History)',
+        geography: 'ጆግራፊ (Geography)',
+        it: 'መረጃ ቴክኖሎጂ (IT)',
+        art: 'ስነ-ጥበብ (Art)',
+        hpe: 'የሰውነት ማጎልመሻ (HPE)'
+      };
+      const k = canonicalSubjectKeyWeb(subName);
+      return map[k] || subName;
+    }
+
+    function isCurrentUserTeacherWeb() {
+      if (!currentWebUser) return false;
+      if (isExecutiveUserWeb()) return false;
+      const r = (currentWebUser.role || '').toLowerCase();
+      const rk = (currentWebUser.roleKey || '').toLowerCase();
+      if (rk === 'secretary' || rk === 'finance' || rk === 'student') return false;
+      return rk === 'teacher' || r.includes('መምህር') || r.includes('teacher') || r.includes('ክፍል ኃላፊ');
+    }
+
+    function getCurrentTeacherStaffRecordWeb() {
+      if (!currentWebUser) return null;
+      const list = (typeof staffList !== 'undefined' && Array.isArray(staffList)) ? staffList : [];
+      const uId = String(currentWebUser.staffId || '').trim().toLowerCase();
+      const uPhone = String(currentWebUser.phone || '').replace(/\D/g, '').slice(-9);
+      const uName = normalizeStaffName(currentWebUser.name || '');
+      const uEmail = String(currentWebUser.email || '').trim().toLowerCase();
+
+      return list.find(st => {
+        if (!st) return false;
+        const stId = String(st.id || '').trim().toLowerCase();
+        const stPhone = String(st.phone || '').replace(/\D/g, '').slice(-9);
+        const stName = normalizeStaffName(st.name || '');
+        const stEmail = String(st.email || '').trim().toLowerCase();
+        if (uId && stId && uId === stId) return true;
+        if (uPhone && stPhone && uPhone === stPhone) return true;
+        if (uEmail && stEmail && uEmail === stEmail) return true;
+        if (uName && stName && (stName === uName || stName.includes(uName) || uName.includes(stName))) return true;
+        return false;
+      }) || null;
+    }
+
+    function getTeacherAllowedClassesWeb() {
+      if (!isCurrentUserTeacherWeb()) return null;
+      const st = getCurrentTeacherStaffRecordWeb();
+      const clsSet = new Set();
+      if (st) {
+        const wl = getStaffWorkload(st);
+        (wl.teachingClasses || []).forEach(c => {
+          if (c) clsSet.add(normalizeStudentGrade(c));
+        });
+        if (wl.isHomeroom && wl.homeroomClass) {
+          clsSet.add(normalizeStudentGrade(wl.homeroomClass));
+        }
+        if (st.assignedGrade) {
+          const sec = st.assignedSection || 'A';
+          clsSet.add(normalizeStudentGrade(st.assignedGrade + sec));
+        }
+      }
+      // Also parse homeroom class hint from currentWebUser.role if staff record lacks classes
+      if (clsSet.size === 0 && currentWebUser && currentWebUser.role) {
+        const m = String(currentWebUser.role).match(/([1-9]|1[0-2])\s*(?:ኛ)?\s*([A-Za-z])/i);
+        if (m) clsSet.add(normalizeStudentGrade(`${m[1]}${m[2].toUpperCase()}`));
+      }
+      return Array.from(clsSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    }
+
+    function getTeacherAllowedSubjectsWeb() {
+      if (!isCurrentUserTeacherWeb()) return null;
+      const st = getCurrentTeacherStaffRecordWeb();
+      const subs = [];
+      const seenKeys = new Set();
+      const pushSub = (raw) => {
+        const clean = String(raw || '').trim();
+        if (!clean) return;
+        const key = canonicalSubjectKeyWeb(clean);
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          subs.push(clean);
+        }
+      };
+      if (st) {
+        const wl = getStaffWorkload(st);
+        (wl.subjects || []).forEach(pushSub);
+        if (st.teachingSubject) pushSub(st.teachingSubject);
+      }
+      return subs;
+    }
+
+    function getAvailableSubjectsForMarkListWeb() {
+      if (isCurrentUserTeacherWeb()) {
+        return getTeacherAllowedSubjectsWeb() || [];
+      }
+      const lvl = (schoolSettings && schoolSettings.gradeLevel) ? schoolSettings.gradeLevel : '1_8';
+      const base = getSubjectsForGradeLevel(lvl);
+      const extras = ['ፊዚክስ', 'ኬሚስትሪ', 'ባዮሎጂ', 'ታሪክ', 'ጆግራፊ', 'መረጃ ቴክኖሎጂ (IT)'];
+      const merged = [...base];
+      extras.forEach(ex => {
+        if (!merged.some(m => subjectsMatchWeb(m, ex))) merged.push(ex);
+      });
+      return merged;
+    }
+
+    function getStudentSubjectScoresWeb(student, subjectName) {
+      if (!student || !student.subjectGrades) return null;
+      if (student.subjectGrades[subjectName]) return student.subjectGrades[subjectName];
+      const matchedKey = Object.keys(student.subjectGrades).find(k => subjectsMatchWeb(k, subjectName));
+      return matchedKey ? student.subjectGrades[matchedKey] : null;
+    }
+
     function getHomeroomTeacherForGrade(grade) {
       const activeStaff = (typeof getFilteredStaffWeb === 'function') ? getFilteredStaffWeb() : (staffList || []);
       const cleanGrade = (grade || '').replace('ኛ', '').toUpperCase();
@@ -5537,7 +5702,13 @@
 
     function getFilteredStudentsWeb() {
       const lvl = (schoolSettings && schoolSettings.gradeLevel) ? schoolSettings.gradeLevel : '1_8';
-      return students.filter(s => isGradeInLevelWeb(s.grade, lvl));
+      let list = students.filter(s => isGradeInLevelWeb(s.grade, lvl));
+      if (isCurrentUserTeacherWeb()) {
+        const allowedClasses = getTeacherAllowedClassesWeb() || [];
+        const allowedSet = new Set(allowedClasses.map(c => normalizeStudentGrade(c)));
+        list = list.filter(s => allowedSet.has(normalizeStudentGrade(s.grade)));
+      }
+      return list;
     }
 
     function getFilteredStaffWeb() {
@@ -5554,9 +5725,12 @@
 
     function getFilteredAttendanceWeb() {
       const lvl = (schoolSettings && schoolSettings.gradeLevel) ? schoolSettings.gradeLevel : '1_8';
+      const isTeacher = isCurrentUserTeacherWeb();
+      const allowedSet = isTeacher ? new Set((getTeacherAllowedClassesWeb() || []).map(c => normalizeStudentGrade(c))) : null;
       return attendance.filter(a => {
         const aGrade = normalizeStudentGrade(a.grade);
         if (!isGradeInLevelWeb(aGrade, lvl)) return false;
+        if (isTeacher && !allowedSet.has(aGrade)) return false;
         if (typeof currentAttendanceGradeFilter !== 'undefined' && currentAttendanceGradeFilter && currentAttendanceGradeFilter !== 'ALL') {
           return aGrade === normalizeStudentGrade(currentAttendanceGradeFilter);
         }
@@ -5730,7 +5904,55 @@
       if (iconGrade) { iconGrade.innerText = getSymbol('grade'); iconGrade.style.color = getColor('grade'); }
     }
 
+    function syncStudentFilterDropdownsForRoleWeb() {
+      const gradeSel = document.getElementById('filterStudentGrade');
+      const secSel = document.getElementById('filterStudentSection');
+      const isTeacher = isCurrentUserTeacherWeb();
+      const allowedClasses = isTeacher ? (getTeacherAllowedClassesWeb() || []) : null;
+
+      if (gradeSel) {
+        const prevVal = gradeSel.value || 'ALL';
+        if (isTeacher) {
+          const gradeNums = Array.from(new Set(allowedClasses.map(c => (c.match(/\d+/) || [''])[0]).filter(Boolean))).sort((a, b) => Number(a) - Number(b));
+          let html = gradeNums.length > 1 ? '<option value="ALL">ክፍል፦ የተመደቡ ሁሉ</option>' : '';
+          html += gradeNums.map(g => `<option value="${g}">${g}ኛ ክፍል</option>`).join('');
+          if (!html) html = '<option value="NONE">የተመደበ ክፍል የለም</option>';
+          gradeSel.innerHTML = html;
+          if (Array.from(gradeSel.options).some(o => o.value === prevVal)) gradeSel.value = prevVal;
+        } else {
+          const allGradeOpts = [
+            '<option value="ALL">ክፍል፦ ሁሉም</option>',
+            ...[1,2,3,4,5,6,7,8,9,10,11,12].map(g => `<option value="${g}">${g}ኛ ክፍል</option>`)
+          ].join('');
+          gradeSel.innerHTML = allGradeOpts;
+          if (Array.from(gradeSel.options).some(o => o.value === prevVal)) gradeSel.value = prevVal;
+        }
+      }
+
+      if (secSel) {
+        const prevSec = secSel.value || 'ALL';
+        if (isTeacher) {
+          const secs = Array.from(new Set(allowedClasses.map(c => (c.match(/[A-Za-z]/) || [''])[0].toUpperCase()).filter(Boolean))).sort();
+          let html = secs.length > 1 ? '<option value="ALL">ሴክሽን፦ ሁሉም</option>' : '';
+          html += secs.map(s => `<option value="${s}">ሴክሽን ${s}</option>`).join('');
+          if (!html) html = '<option value="ALL">ሴክሽን የለም</option>';
+          secSel.innerHTML = html;
+          if (Array.from(secSel.options).some(o => o.value === prevSec)) secSel.value = prevSec;
+        } else {
+          secSel.innerHTML = [
+            '<option value="ALL">ሴክሽን፦ ሁሉም</option>',
+            '<option value="A">ሴክሽን A</option>',
+            '<option value="B">ሴክሽን B</option>',
+            '<option value="C">ሴክሽን C</option>',
+            '<option value="D">ሴክሽን D</option>'
+          ].join('');
+          if (Array.from(secSel.options).some(o => o.value === prevSec)) secSel.value = prevSec;
+        }
+      }
+    }
+
     function renderStudents() {
+      syncStudentFilterDropdownsForRoleWeb();
       let activeStudents = getFilteredStudentsWeb();
 
       if (studentSortField) {
@@ -6228,29 +6450,32 @@
       renderHomeroomAttendanceSummaryWeb();
       renderHomeroomRoster();
       renderGrades();
+      if (typeof renderStudents === 'function') renderStudents();
+      if (typeof renderAttendance === 'function') renderAttendance();
+      if (typeof updateCurrentUserUI === 'function') updateCurrentUserUI();
 
       alert(`✅ የመምህር ${staff.name} የስራ ክፍፍልና የስራ ድርሻ (የክፍል ኃላፊነት፡ ${isHomeroom ? homeroomClass : 'የለም'}፣ የት/ት ዓይነት፡ ${subjects.join(', ') || 'አጠቃላይ'}) በተሳካ ሁኔታ ተመድቧል!`);
     }
 
     function getAssignedTeacherForSubject(subjectName) {
-      const s = (subjectName || '').toLowerCase();
       const list = (typeof getFilteredStaffWeb === 'function') ? getFilteredStaffWeb() : (staffList || []);
 
-      // 1. Direct match with staff.subjects array
+      // 1. Direct or canonical match with staff.subjects array
       const matchedBySubject = list.find(st => {
         const wl = getStaffWorkload(st);
-        return wl.subjects.some(sub => sub.toLowerCase().includes(s) || s.includes(sub.toLowerCase()));
+        return wl.subjects.some(sub => subjectsMatchWeb(sub, subjectName));
       });
       if (matchedBySubject) return matchedBySubject;
 
       // 2. Substring match on dept or role
+      const s = (subjectName || '').toLowerCase();
       const found = list.find(st => {
         const sid = (st.id || '').trim().toLowerCase();
         const sname = (st.name || '').trim().toLowerCase();
         if (deletedStaffIds.has(sid) || deletedStaffIds.has(sname)) return false;
         const dept = (st.dept || '').toLowerCase();
         const role = (st.role || '').toLowerCase();
-        if (s.includes('math') || s.includes('ሒሳብ')) return dept.includes('math') || dept.includes('ሒሳብ');
+        if (s.includes('math') || s.includes('ሒሳብ') || s.includes('ሂሳብ')) return dept.includes('math') || dept.includes('ሒሳብ') || dept.includes('ሂሳብ');
         if (s.includes('eng') || s.includes('እንግሊዝ')) return dept.includes('eng') || dept.includes('እንግሊዝ');
         if (s.includes('phys') || s.includes('ፊዚክስ')) return dept.includes('phys') || dept.includes('ፊዚክስ');
         if (s.includes('chem') || s.includes('ኬሚስትሪ')) return dept.includes('chem') || dept.includes('ኬሚስትሪ');
@@ -6276,14 +6501,67 @@
     }
 
     function renderGrades() {
-      const activeStudents = getFilteredStudentsWeb();
-      const subjectFilter = document.getElementById('gradeSubjectFilter') ? document.getElementById('gradeSubjectFilter').value : 'Mathematics';
+      const isTeacher = isCurrentUserTeacherWeb();
+      const allowedSubjects = getAvailableSubjectsForMarkListWeb();
+      const allowedClasses = isTeacher ? (getTeacherAllowedClassesWeb() || []) : getAllAvailableClassesWeb();
+
+      // Populate Class/Section Filter strictly for current user role
+      const classSelect = document.getElementById('gradeClassFilter');
+      if (classSelect) {
+        const curCls = classSelect.value || 'ALL';
+        let clsOpts = '';
+        if (!isTeacher) {
+          clsOpts = `<option value="ALL">ሁሉም ክፍሎች</option>` +
+            allowedClasses.map(c => `<option value="${c}">ክፍል ${c}</option>`).join('');
+        } else {
+          if (allowedClasses.length > 1) {
+            clsOpts += `<option value="ALL">ሁሉም የተመደቡ ክፍሎች (${allowedClasses.join(', ')})</option>`;
+          }
+          clsOpts += allowedClasses.map(c => `<option value="${c}">ክፍል ${c}</option>`).join('');
+          if (!clsOpts) clsOpts = '<option value="NONE">የተመደበ ክፍል የለም</option>';
+        }
+        classSelect.innerHTML = clsOpts;
+        if (Array.from(classSelect.options).some(o => o.value === curCls)) {
+          classSelect.value = curCls;
+        }
+      }
+
+      // Populate Subject Filter strictly (teachers see ONLY assigned subjects, unassigned subjects hidden!)
+      const subjectSelect = document.getElementById('gradeSubjectFilter');
+      if (subjectSelect) {
+        const curSub = subjectSelect.value;
+        if (allowedSubjects.length === 0) {
+          subjectSelect.innerHTML = '<option value="">የተመደበ የትምህርት ዓይነት የለም</option>';
+        } else {
+          subjectSelect.innerHTML = allowedSubjects.map(sub => {
+            const label = getSubjectDisplayLabelWeb(sub);
+            return `<option value="${sub}">${label}</option>`;
+          }).join('');
+          const matchedOpt = allowedSubjects.find(sub => sub === curSub || subjectsMatchWeb(sub, curSub));
+          subjectSelect.value = matchedOpt || allowedSubjects[0];
+        }
+      }
+
+      const subjectFilter = subjectSelect ? subjectSelect.value : (allowedSubjects[0] || '');
+      const classFilter = classSelect ? classSelect.value : 'ALL';
+      let activeStudents = getFilteredStudentsWeb();
+      if (classFilter && classFilter !== 'ALL' && classFilter !== 'NONE') {
+        const normTarget = normalizeStudentGrade(classFilter);
+        activeStudents = activeStudents.filter(s => normalizeStudentGrade(s.grade) === normTarget);
+      }
+
       const comps = getSchemeComponents(currentScheme);
-      const teacher = getAssignedTeacherForSubject(subjectFilter);
+      const teacher = isTeacher && currentWebUser
+        ? { name: currentWebUser.name, dept: allowedSubjects.join(', ') }
+        : getAssignedTeacherForSubject(subjectFilter);
 
       const banner = document.getElementById('subjectAssignedTeacherBanner');
       if (banner) {
-        banner.innerHTML = `<span>👨‍🏫 <strong>የ${subjectFilter} መምህር፦</strong> <span style="color:#1E3A8A; font-weight:700;">${teacher.name}</span></span> <span style="color:#B45309; font-size:0.72rem; margin-left:8px;">(ውጤት መሙላት እና edit ማድረግ የሚችሉት ይሄ መምህር ብቻ ናቸው 🔒)</span>`;
+        if (isTeacher && allowedSubjects.length === 0) {
+          banner.innerHTML = `<span style="color:#991B1B; font-weight:700;">⚠️ ለመምህር ${currentWebUser ? currentWebUser.name : ''} ገና የተመደበ የትምህርት ዓይነት የለም። እባክዎ አድሚኑ እንዲመድብልዎ ይጠይቁ።</span>`;
+        } else {
+          banner.innerHTML = `<span>👨‍🏫 <strong>የ${getSubjectDisplayLabelWeb(subjectFilter)} መምህር፦</strong> <span style="color:#1E3A8A; font-weight:700;">${teacher.name}</span></span> <span style="color:#B45309; font-size:0.72rem; margin-left:8px;">(ውጤት መሙላት እና edit ማድረግ የሚችሉት ይሄ መምህር ብቻ ናቸው 🔒)</span>`;
+        }
       }
 
       const thead = document.getElementById('gradesTableHeadRow');
@@ -6300,9 +6578,22 @@
 
       const tbody = document.getElementById('gradesTableBody');
       if (!tbody) return;
+      if ((isTeacher && (allowedSubjects.length === 0 || allowedClasses.length === 0)) || activeStudents.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="${comps.length + 5}" style="text-align:center; padding:2rem; color:#64748B;">
+              ${isTeacher && allowedSubjects.length === 0
+                ? 'ለእርስዎ የተመደበ የትምህርት ዓይነት የለም (ያልተመደቡ ትምህርቶች ተደብቀዋል)።'
+                : 'በተመረጠው ክፍል ውስጥ ምንም ተማሪ አልተገኘም።'}
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
       tbody.innerHTML = activeStudents.map(s => {
-        const hasRecorded = s.subjectGrades && s.subjectGrades[subjectFilter] && s.subjectGrades[subjectFilter].length > 0;
-        let sc = hasRecorded ? s.subjectGrades[subjectFilter] : [];
+        const sc = getStudentSubjectScoresWeb(s, subjectFilter) || [];
+        const hasRecorded = Array.isArray(sc) && sc.length > 0;
 
         let total = 0;
         const compCols = comps.map((c, idx) => {
@@ -6317,7 +6608,7 @@
         return `
           <tr>
             <td><strong>${s.name}</strong> <span class="badge-id" style="margin-left:4px;">${s.id}</span> <span class="badge badge-primary">${s.grade}</span></td>
-            <td><span class="badge badge-primary">${subjectFilter}</span></td>
+            <td><span class="badge badge-primary">${getSubjectDisplayLabelWeb(subjectFilter)}</span></td>
             ${compCols}
             <td style="text-align:center;"><strong>${totalStr}%</strong></td>
             <td style="text-align:center;"><span class="badge ${(hasRecorded && parseFloat(totalStr) >= 50) ? 'badge-success' : 'badge-danger'}">${letter}</span></td>
@@ -6350,8 +6641,10 @@
         let s1 = 0;
         let s2 = 0;
         let hasData = false;
-        if (targetStudent.subjectGrades && targetStudent.subjectGrades[subName] && targetStudent.subjectGrades[subName].length > 0) {
-          const sc = targetStudent.subjectGrades[subName];
+        const sc = (typeof getStudentSubjectScoresWeb === 'function')
+          ? getStudentSubjectScoresWeb(targetStudent, subName)
+          : (targetStudent.subjectGrades && targetStudent.subjectGrades[subName]);
+        if (sc && sc.length > 0) {
           s1 = sc.reduce((a, b) => a + b, 0);
           hasData = true;
         }
@@ -7424,34 +7717,47 @@
     function renderAttendance() {
       ensureAllStudentsInAttendance();
 
-      // Ensure class filter options exist
-      const availableClasses = getAllAvailableClassesWeb();
+      const isTeacher = isCurrentUserTeacherWeb();
+      const isExec = isExecutiveUserWeb();
+      const availableClasses = isTeacher ? (getTeacherAllowedClassesWeb() || []) : getAllAvailableClassesWeb();
       const gradeSelect = document.getElementById('selectAttendanceGradeFilter');
       if (gradeSelect) {
-        const curVal = currentAttendanceGradeFilter || 'ALL';
-        const optionsHtml = `
-          <option value="ALL" ${curVal === 'ALL' ? 'selected' : ''}>📋 ሁሉም ክፍሎች (ማጠቃለያ)</option>
-          ${availableClasses.map(c => `<option value="${c}" ${normalizeStudentGrade(curVal) === normalizeStudentGrade(c) ? 'selected' : ''}>ክፍል ${c}</option>`).join('')}
-        `;
-        gradeSelect.innerHTML = optionsHtml;
+        if (isTeacher) {
+          if (availableClasses.length > 0 && !availableClasses.some(c => normalizeStudentGrade(c) === normalizeStudentGrade(currentAttendanceGradeFilter))) {
+            currentAttendanceGradeFilter = availableClasses[0];
+          }
+          const curVal = currentAttendanceGradeFilter || availableClasses[0] || '';
+          let opts = availableClasses.length > 1
+            ? `<option value="ALL" ${curVal === 'ALL' ? 'selected' : ''}>📋 የተመደቡ ክፍሎች (${availableClasses.join(', ')})</option>`
+            : '';
+          opts += availableClasses.map(c => `<option value="${c}" ${normalizeStudentGrade(curVal) === normalizeStudentGrade(c) ? 'selected' : ''}>ክፍል ${c}</option>`).join('');
+          if (!opts) opts = '<option value="NONE">የተመደበ ክፍል የለም</option>';
+          gradeSelect.innerHTML = opts;
+        } else {
+          const curVal = currentAttendanceGradeFilter || 'ALL';
+          const optionsHtml = `
+            <option value="ALL" ${curVal === 'ALL' ? 'selected' : ''}>📋 ሁሉም ክፍሎች (ማጠቃለያ)</option>
+            ${availableClasses.map(c => `<option value="${c}" ${normalizeStudentGrade(curVal) === normalizeStudentGrade(c) ? 'selected' : ''}>ክፍል ${c}</option>`).join('')}
+          `;
+          gradeSelect.innerHTML = optionsHtml;
+        }
       }
 
       // Check role permissions for Executive Monitor vs Homeroom Teacher Banner
-      const isExec = isExecutiveUserWeb();
       const execPanel = document.getElementById('executiveHomeroomAttendancePanel');
       if (execPanel) {
-        execPanel.style.display = 'block'; // Executives always have full visibility
+        execPanel.style.display = isExec ? 'block' : 'none';
       }
 
       const teacherBanner = document.getElementById('teacherHomeroomAttendanceBanner');
       if (teacherBanner) {
-        const isTeacherRole = (currentWebUser && (currentWebUser.role || '').toLowerCase().includes('መምህር')) && !isExec;
+        const isTeacherRole = isTeacher && !isExec;
         if (isTeacherRole) {
           teacherBanner.style.display = 'block';
           const teacherTitle = document.getElementById('teacherHomeroomTitle');
           const teacherBadge = document.getElementById('teacherHomeroomGradeBadge');
-          if (teacherTitle) teacherTitle.innerText = `👨‍🏫 ${currentWebUser.name || 'መምህር'} - የክፍል ኃላፊ ገጽ`;
-          if (teacherBadge) teacherBadge.innerText = `ክፍል፦ ${currentAttendanceGradeFilter === 'ALL' ? (availableClasses[0] || '1A') : currentAttendanceGradeFilter}`;
+          if (teacherTitle) teacherTitle.innerText = `👨‍🏫 ${currentWebUser.name || 'መምህር'} - የተመደቡ ክፍሎች አቴንዳንስ`;
+          if (teacherBadge) teacherBadge.innerText = `ክፍል፦ ${currentAttendanceGradeFilter === 'ALL' ? (availableClasses.join(', ') || '-') : currentAttendanceGradeFilter}`;
         } else {
           teacherBanner.style.display = (currentAttendanceGradeFilter !== 'ALL') ? 'block' : 'none';
           const teacherBadge = document.getElementById('teacherHomeroomGradeBadge');
@@ -7635,22 +7941,25 @@
     // Homeroom Master Roster Generator (የክፍል ኃላፊ ሮስተር ማመንጫ - Strictly Segregated)
     function renderHomeroomRoster() {
       const activeStudents = getFilteredStudentsWeb();
-      const activeStaff = getFilteredStaffWeb();
-      const availableClasses = getClassesForGradeLevel(schoolSettings.gradeLevel);
+      const isTeacher = isCurrentUserTeacherWeb();
+      const availableClasses = isTeacher
+        ? (getTeacherAllowedClassesWeb() || [])
+        : getClassesForGradeLevel(schoolSettings.gradeLevel);
       const subjects = getSubjectsForGradeLevel(schoolSettings.gradeLevel);
 
       const select = document.getElementById('rosterGradeSelect');
       if (select) {
-        // Ensure options in dropdown match the active level
         const curSelected = select.value;
-        const optionsHtml = availableClasses.map(c => `<option value="${c}" ${c === curSelected ? 'selected' : ''}>${c}</option>`).join('');
+        const optionsHtml = availableClasses.length > 0
+          ? availableClasses.map(c => `<option value="${c}" ${c === curSelected ? 'selected' : ''}>${c}</option>`).join('')
+          : '<option value="">የተመደበ ክፍል የለም</option>';
         select.innerHTML = optionsHtml;
-        if (!availableClasses.includes(curSelected) && availableClasses.length > 0) {
+        if (availableClasses.length > 0 && !availableClasses.includes(curSelected)) {
           select.value = availableClasses[0];
         }
       }
 
-      const selectedGrade = select ? select.value : (availableClasses[0] || '8A');
+      const selectedGrade = select ? select.value : (availableClasses[0] || '');
 
       // Populate Roster Teacher & Principal Selectors
       const tSelect = document.getElementById('rosterTeacherSelect');
@@ -8562,33 +8871,58 @@
     function updateGradeTeacherDropdown(subject) {
       const teacherSelect = document.getElementById('gradeTeacherSelect');
       if (!teacherSelect) return;
-      const assignedTeacher = getAssignedTeacherForSubject(subject);
+      const isTeacher = isCurrentUserTeacherWeb();
+      const currentStaff = isTeacher ? getCurrentTeacherStaffRecordWeb() : null;
+      const assignedTeacher = (isTeacher && currentWebUser)
+        ? (currentStaff || { name: currentWebUser.name, dept: subject, role: currentWebUser.role || 'መምህር' })
+        : getAssignedTeacherForSubject(subject);
       const list = (typeof staffList !== 'undefined' && Array.isArray(staffList)) ? staffList : [];
       let teachers = list.filter(st => {
         const role = (st.role || '').toLowerCase();
         return role.includes('መምህር') || role.includes('teacher') || role.includes('ኃላፊ');
       });
-      if (!teachers.some(t => t.name === assignedTeacher.name)) {
+      if (isTeacher && currentWebUser) {
+        teachers = [assignedTeacher];
+      } else if (!teachers.some(t => normalizeStaffName(t.name) === normalizeStaffName(assignedTeacher.name))) {
         teachers = [assignedTeacher, ...teachers];
       }
       teacherSelect.innerHTML = teachers.map(t => {
-        const isAssigned = (t.name === assignedTeacher.name);
+        const isAssigned = (normalizeStaffName(t.name) === normalizeStaffName(assignedTeacher.name));
         return `<option value="${t.name}" ${isAssigned ? 'selected' : ''}>${t.name} (${t.dept || t.role})${isAssigned ? ' ★ የተመደበው መምህር' : ''}</option>`;
       }).join('');
     }
 
-    // Add Grade Modal Handlers (Dynamic with Active Components)
+    // Add Grade Modal Handlers (Dynamic with Active Components & Strict Teacher Subject Scoping)
     function openAddGradeModal(studentId, subject) {
+      const isTeacher = isCurrentUserTeacherWeb();
+      const allowedSubjects = getAvailableSubjectsForMarkListWeb();
+      if (isTeacher && allowedSubjects.length === 0) {
+        alert('⚠️ ለእርስዎ የተመደበ የትምህርት ዓይነት የለም! እባክዎ አድሚኑ የትምህርት ዓይነት እንዲመድብልዎ ይጠይቁ።');
+        return;
+      }
+
       const studentSelect = document.getElementById('gradeStudentSelect');
       const activeStudents = getFilteredStudentsWeb();
+      if (activeStudents.length === 0) {
+        alert('⚠️ ለእርስዎ በተመደቡ ክፍሎች ውስጥ የተመዘገበ ተማሪ የለም።');
+        return;
+      }
       studentSelect.innerHTML = activeStudents.map(s => `
         <option value="${s.id}" ${s.id === studentId ? 'selected' : ''}>${s.name} (${s.id} - ${s.grade})</option>
       `).join('');
 
-      if (subject) {
-        document.getElementById('gradeSubjectSelect').value = subject;
+      const subjectSelect = document.getElementById('gradeSubjectSelect');
+      if (subjectSelect) {
+        subjectSelect.innerHTML = allowedSubjects.map(sub => {
+          const label = getSubjectDisplayLabelWeb(sub);
+          return `<option value="${sub}">${label}</option>`;
+        }).join('');
+        const targetSub = subject || (document.getElementById('gradeSubjectFilter')?.value || allowedSubjects[0]);
+        const matchedSub = allowedSubjects.find(sub => sub === targetSub || subjectsMatchWeb(sub, targetSub));
+        subjectSelect.value = matchedSub || allowedSubjects[0];
       }
-      const activeSub = document.getElementById('gradeSubjectSelect').value;
+
+      const activeSub = subjectSelect ? subjectSelect.value : allowedSubjects[0];
       updateGradeTeacherDropdown(activeSub);
 
       renderDynamicGradeInputs();
@@ -8631,7 +8965,7 @@
       const comps = getSchemeComponents(currentScheme);
 
       if (student) {
-        let sc = (student.subjectGrades && student.subjectGrades[subject]) ? student.subjectGrades[subject] : student.scores;
+        let sc = getStudentSubjectScoresWeb(student, subject) || student.scores;
         if (!sc || !Array.isArray(sc)) sc = [];
         comps.forEach((c, idx) => {
           const input = document.getElementById(`inputGradeComp_${idx}`);
@@ -8677,11 +9011,31 @@
       const subject = document.getElementById('gradeSubjectSelect').value;
       const comps = getSchemeComponents(currentScheme);
 
+      if (isCurrentUserTeacherWeb()) {
+        const allowedSubs = getTeacherAllowedSubjectsWeb() || [];
+        if (!allowedSubs.some(sub => subjectsMatchWeb(sub, subject))) {
+          alert(`⛔ የተከለከለ ፈቃድ! "${subject}" ለእርስዎ የተመደበ የትምህርት ዓይነት አይደለም።`);
+          return;
+        }
+        const stObj = students.find(s => s.id === studentId);
+        const allowedCls = getTeacherAllowedClassesWeb() || [];
+        if (stObj && !allowedCls.some(c => normalizeStudentGrade(c) === normalizeStudentGrade(stObj.grade))) {
+          alert(`⛔ የተከለከለ ፈቃድ! የ${stObj.grade} ክፍል ለእርስዎ አልተመደበም።`);
+          return;
+        }
+      }
+
       const selectedTeacherName = document.getElementById('gradeTeacherSelect') ? document.getElementById('gradeTeacherSelect').value : '';
       const assignedTeacher = getAssignedTeacherForSubject(subject);
 
       // Verify that only the authorized teacher can enter or edit marks
-      if (selectedTeacherName !== assignedTeacher.name) {
+      const teacherNameNorm = normalizeStaffName(selectedTeacherName);
+      const assignedNameNorm = normalizeStaffName(assignedTeacher.name);
+      const currentUserNorm = currentWebUser ? normalizeStaffName(currentWebUser.name) : '';
+      const isAuthorized = (selectedTeacherName === assignedTeacher.name) ||
+        (teacherNameNorm && assignedNameNorm && teacherNameNorm === assignedNameNorm) ||
+        (isCurrentUserTeacherWeb() && currentUserNorm && teacherNameNorm === currentUserNorm);
+      if (!isAuthorized) {
         alert(`⛔ የተከለከለ ፈቃድ! የ${subject} ውጤት መሞላትና edit መደረግ ያለበት በሚያስተምረው መምህር [${assignedTeacher.name}] ብቻ ነው።\nእባክዎ የተመደበውን መምህር [${assignedTeacher.name}] ይምረጡ።`);
         return;
       }
@@ -8710,7 +9064,7 @@
 
         saveState();
         closeAddGradeModal();
-        alert(`የ${student.name} የ${subject} ውጤት በመምህር ${assignedTeacher.name} በተሳካ ሁኔታ ተመዝግቧል! (ድምር: ${total}%)`);
+        alert(`የ${student.name} የ${getSubjectDisplayLabelWeb(subject)} ውጤት በመምህር ${selectedTeacherName || assignedTeacher.name} በተሳካ ሁኔታ ተመዝግቧል! (ድምር: ${total}%)`);
       }
     }
 
@@ -9902,9 +10256,27 @@
       if (btnPassHeader) btnPassHeader.style.display = isAdmin ? 'inline-flex' : 'none';
       if (btnSettingsBanner) btnSettingsBanner.style.display = isAdmin ? 'inline-block' : 'none';
       if (btnPassBanner) btnPassBanner.style.display = isAdmin ? 'inline-block' : 'none';
-      if (btnSchemeBanner) btnSchemeBanner.style.display = isAdmin ? 'inline-block' : 'none';
+      if (btnSchemeBanner) btnSchemeBanner.style.display = canAccessSchemeWeb() ? 'inline-block' : 'none';
+      const btnGradesScheme = document.getElementById('btnGradesOpenScheme');
+      if (btnGradesScheme) btnGradesScheme.style.display = canAccessSchemeWeb() ? 'inline-block' : 'none';
       const btnStaffAttBanner = document.getElementById('btnBannerStaffAttendance');
       if (btnStaffAttBanner) btnStaffAttBanner.style.display = canAccessStaffAttendanceWeb() ? 'inline-block' : 'none';
+
+      // Teacher tab & view scoping
+      const isTeacher = isCurrentUserTeacherWeb();
+      const teacherStaffRec = isTeacher ? getCurrentTeacherStaffRecordWeb() : null;
+      const teacherWorkload = teacherStaffRec ? getStaffWorkload(teacherStaffRec) : null;
+      const btnTeachersTab = document.querySelector(".tab-btn[onclick*=\"switchTab('teachers')\"]");
+      const btnRosterTab = document.querySelector(".tab-btn[onclick*=\"switchTab('roster')\"]");
+      if (btnTeachersTab) btnTeachersTab.style.display = isTeacher ? 'none' : '';
+      if (btnRosterTab) btnRosterTab.style.display = (!isTeacher || (teacherWorkload && teacherWorkload.isHomeroom)) ? '' : 'none';
+
+      if (isTeacher) {
+        const allowedClasses = getTeacherAllowedClassesWeb() || [];
+        if (allowedClasses.length > 0 && (currentAttendanceGradeFilter === 'ALL' || !allowedClasses.some(c => normalizeStudentGrade(c) === normalizeStudentGrade(currentAttendanceGradeFilter)))) {
+          currentAttendanceGradeFilter = allowedClasses[0];
+        }
+      }
 
       if (headerLogoGroup) {
         if (isAdmin) {
@@ -9914,6 +10286,15 @@
           headerLogoGroup.style.cursor = 'default';
           headerLogoGroup.title = 'ዲሊጀንት ትምህርት ቤት';
         }
+      }
+
+      if (currentWebUser) {
+        if (typeof renderDashboard === 'function') renderDashboard();
+        if (typeof renderStudents === 'function') renderStudents();
+        if (typeof renderGrades === 'function') renderGrades();
+        if (typeof renderHomeroomRoster === 'function') renderHomeroomRoster();
+        if (typeof renderAttendance === 'function') renderAttendance();
+        if (typeof renderReportCard === 'function') renderReportCard();
       }
     }
 

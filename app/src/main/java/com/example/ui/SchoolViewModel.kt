@@ -588,15 +588,83 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), listOf(SchoolNavTab.DASHBOARD))
 
-    // Matching Teacher record for the logged in user
+    private fun normalizePersonPhone(phone: String): String {
+        val digits = phone.filter { it.isDigit() }
+        return if (digits.length >= 9) digits.takeLast(9) else digits
+    }
+
+    private fun normalizePersonName(name: String): String {
+        return name
+            .replace(Regex("^(መምህር|መምህርት|አቶ|ወ/ሮ|ወ/ሪት|ዶ/ር|ኢንጂነር|mr|mrs|ms|dr)\\.?\\s+", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .lowercase()
+            .replace(Regex("\\s+"), " ")
+    }
+
+    // Matching Teacher record for the logged in user (strictly matched, never falls back to a different teacher)
     val currentTeacher: StateFlow<Teacher?> = combine(
         _currentUser,
-        allTeachers
-    ) { user, teachers ->
+        allTeachers,
+        allStaff
+    ) { user, teachers, staffList ->
         if (user == null) null
         else {
-            teachers.firstOrNull { it.phone == user.phone || it.fullName.contains(user.fullName) || user.fullName.contains(it.fullName) }
-                ?: if (user.role.contains("መምህር")) teachers.firstOrNull() else null
+            val userPhoneNorm = normalizePersonPhone(user.phone)
+            val userNameNorm = normalizePersonName(user.fullName)
+            val matchedTeacher = teachers.firstOrNull { t ->
+                (userPhoneNorm.isNotEmpty() && normalizePersonPhone(t.phone) == userPhoneNorm) ||
+                    (userNameNorm.isNotEmpty() && (
+                        normalizePersonName(t.fullName) == userNameNorm ||
+                        normalizePersonName(t.fullName).contains(userNameNorm) ||
+                        userNameNorm.contains(normalizePersonName(t.fullName))
+                    )) ||
+                    (user.email.isNotBlank() && t.email.equals(user.email, ignoreCase = true))
+            }
+            if (matchedTeacher != null) {
+                matchedTeacher
+            } else {
+                val matchedStaff = staffList.firstOrNull { st ->
+                    (userPhoneNorm.isNotEmpty() && normalizePersonPhone(st.phone) == userPhoneNorm) ||
+                        (userNameNorm.isNotEmpty() && (
+                            normalizePersonName(st.fullName) == userNameNorm ||
+                            normalizePersonName(st.fullName).contains(userNameNorm) ||
+                            userNameNorm.contains(normalizePersonName(st.fullName))
+                        )) ||
+                        (user.email.isNotBlank() && st.email.equals(user.email, ignoreCase = true))
+                }
+                val isTeachingUser = user.role.contains("መምህር") || user.role.contains("Teacher", ignoreCase = true)
+                if (matchedStaff != null && (isTeachingUser || matchedStaff.role.contains("መምህር") || matchedStaff.teachingSubject.isNotBlank())) {
+                    Teacher(
+                        id = -matchedStaff.id.coerceAtLeast(1L),
+                        teacherCode = matchedStaff.staffCode,
+                        fullName = matchedStaff.fullName,
+                        title = matchedStaff.title,
+                        gender = matchedStaff.gender,
+                        phone = matchedStaff.phone,
+                        email = matchedStaff.email,
+                        qualification = matchedStaff.qualification,
+                        specialization = matchedStaff.teachingSubject,
+                        department = matchedStaff.department,
+                        isHomeroomTeacher = matchedStaff.isHomeroomTeacher,
+                        homeroomClass = matchedStaff.homeroomClass,
+                        joinedYear = matchedStaff.hiringDate,
+                        photoUri = matchedStaff.photoUri,
+                        status = matchedStaff.status
+                    )
+                } else if (isTeachingUser) {
+                    // Unlinked registered teacher has no assigned classes/subjects yet
+                    Teacher(
+                        id = -9999L,
+                        teacherCode = "T-NEW",
+                        fullName = user.fullName,
+                        gender = "ወንድ",
+                        phone = user.phone,
+                        email = user.email,
+                        qualification = "ባችለር ዲግሪ",
+                        specialization = ""
+                    )
+                } else null
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -619,24 +687,63 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     ) { user, staffList ->
         if (user == null) null
         else {
-            staffList.firstOrNull { it.phone == user.phone || it.fullName.contains(user.fullName) || user.fullName.contains(it.fullName) }
-                ?: staffList.firstOrNull { it.role.contains(user.role) || user.role.contains(it.role) }
+            val userPhoneNorm = normalizePersonPhone(user.phone)
+            val userNameNorm = normalizePersonName(user.fullName)
+            staffList.firstOrNull { st ->
+                (userPhoneNorm.isNotEmpty() && normalizePersonPhone(st.phone) == userPhoneNorm) ||
+                    (userNameNorm.isNotEmpty() && (
+                        normalizePersonName(st.fullName) == userNameNorm ||
+                        normalizePersonName(st.fullName).contains(userNameNorm) ||
+                        userNameNorm.contains(normalizePersonName(st.fullName))
+                    ))
+            } ?: staffList.firstOrNull { it.role.contains(user.role) || user.role.contains(it.role) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    // Logged in teacher's assigned workloads (የእኔ የሥራ ክፍፍል - Strictly assigned classes only!)
+    // Logged in teacher's assigned workloads (የእኔ የሥራ ክፍፍል - Strictly assigned classes & subjects only!)
     val teacherWorkloads: StateFlow<List<TeacherWorkload>> = combine(
         currentTeacher,
-        allWorkloads
-    ) { teacher, workloads ->
+        allWorkloads,
+        allStaff
+    ) { teacher, workloads, staffList ->
         if (teacher == null) {
             emptyList()
         } else {
-            // Strictly only workloads allocated to this teacher
-            workloads.filter {
-                it.teacherId == teacher.id ||
-                it.teacherName.trim().equals(teacher.fullName.trim(), ignoreCase = true) ||
-                (it.teacherName.isNotBlank() && teacher.fullName.contains(it.teacherName))
+            val tNameNorm = normalizePersonName(teacher.fullName)
+            val matchedWorkloads = workloads.filter { wl ->
+                (teacher.id > 0 && wl.teacherId == teacher.id) ||
+                    (tNameNorm.isNotEmpty() && (
+                        normalizePersonName(wl.teacherName) == tNameNorm ||
+                        normalizePersonName(wl.teacherName).contains(tNameNorm) ||
+                        tNameNorm.contains(normalizePersonName(wl.teacherName))
+                    ))
+            }
+            if (matchedWorkloads.isNotEmpty()) {
+                matchedWorkloads
+            } else {
+                // Fallback to explicit teaching assignment fields on matching Staff record (never other teachers)
+                val tPhoneNorm = normalizePersonPhone(teacher.phone)
+                val matchingStaff = staffList.firstOrNull { st ->
+                    (tPhoneNorm.isNotEmpty() && normalizePersonPhone(st.phone) == tPhoneNorm) ||
+                        (tNameNorm.isNotEmpty() && normalizePersonName(st.fullName) == tNameNorm)
+                }
+                if (matchingStaff != null && matchingStaff.teachingSubject.isNotBlank() && matchingStaff.assignedGrade.isNotBlank()) {
+                    val gradeStr = if (matchingStaff.assignedGrade.contains("ክፍል")) matchingStaff.assignedGrade else "${matchingStaff.assignedGrade.filter { it.isDigit() }}ኛ ክፍል"
+                    listOf(
+                        TeacherWorkload(
+                            id = -matchingStaff.id.coerceAtLeast(1L),
+                            teacherId = teacher.id,
+                            teacherName = teacher.fullName,
+                            subjectId = 0L,
+                            subjectName = matchingStaff.teachingSubject,
+                            grade = gradeStr,
+                            section = matchingStaff.assignedSection.ifBlank { "A" },
+                            periodsPerWeek = 4
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -1532,6 +1639,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     val workloadToEdit = MutableStateFlow<TeacherWorkload?>(null)
 
     val showAddGradeDialog = MutableStateFlow(false)
+    val selectedSubjectForGrade = MutableStateFlow<String?>(null)
     val showAssessmentSchemeDialog = MutableStateFlow(false)
     val selectedStudentForGrades = MutableStateFlow<Student?>(null)
 
@@ -1880,6 +1988,84 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                     repository.insertStaff(st)
                 }
             }
+
+            // Ensure teaching staff (e.g. STF-003, STF-004) also have synced Teacher & Workload entries if absent
+            val syncedTeachersNow = repository.allTeachers.first()
+            val syncedWorkloadsNow = repository.allWorkloads.first()
+            for (st in defaultOfficialStaff.filter { it.role.contains("መምህር") && !it.role.contains("ርዕሰ") && !it.role.contains("ምክትል") }) {
+                val stNameLower = st.fullName.trim().lowercase()
+                if (currentDeleted.contains(stNameLower)) continue
+                var teacherRow = syncedTeachersNow.firstOrNull {
+                    it.fullName.trim().equals(st.fullName.trim(), ignoreCase = true) ||
+                        (st.phone.isNotBlank() && it.phone == st.phone)
+                }
+                if (teacherRow == null) {
+                    val tId = repository.insertTeacher(
+                        Teacher(
+                            teacherCode = st.staffCode,
+                            fullName = st.fullName,
+                            title = st.title,
+                            gender = st.gender,
+                            phone = st.phone,
+                            email = st.email,
+                            qualification = st.qualification,
+                            specialization = st.teachingSubject,
+                            department = st.department,
+                            isHomeroomTeacher = st.isHomeroomTeacher,
+                            homeroomClass = st.homeroomClass,
+                            joinedYear = st.hiringDate,
+                            photoUri = st.photoUri,
+                            status = st.status
+                        )
+                    )
+                    teacherRow = Teacher(
+                        id = tId,
+                        teacherCode = st.staffCode,
+                        fullName = st.fullName,
+                        title = st.title,
+                        gender = st.gender,
+                        phone = st.phone,
+                        email = st.email,
+                        qualification = st.qualification,
+                        specialization = st.teachingSubject,
+                        department = st.department,
+                        isHomeroomTeacher = st.isHomeroomTeacher,
+                        homeroomClass = st.homeroomClass,
+                        joinedYear = st.hiringDate,
+                        photoUri = st.photoUri,
+                        status = st.status
+                    )
+                }
+                if (st.teachingSubject.isNotBlank() && st.assignedGrade.isNotBlank()) {
+                    val gradeFormatted = if (st.assignedGrade.contains("ክፍል")) st.assignedGrade else "${st.assignedGrade.filter { it.isDigit() }}ኛ ክፍል"
+                    val hasAnyWl = syncedWorkloadsNow.any {
+                        it.teacherId == teacherRow.id || it.teacherName.trim().equals(st.fullName.trim(), ignoreCase = true)
+                    }
+                    if (!hasAnyWl) {
+                        val subjectsToAssign = when (st.staffCode) {
+                            "STF-003" -> listOf("ሒሳብ", "አጠቃላይ ሳይንስ")
+                            "STF-004" -> listOf("እንግሊዝኛ", "አማርኛ")
+                            else -> listOf(st.teachingSubject)
+                        }
+                        val sectionsToAssign = listOf(st.assignedSection.ifBlank { "A" }, "B").distinct()
+                        for (sub in subjectsToAssign) {
+                            for (sec in sectionsToAssign) {
+                                repository.insertWorkload(
+                                    TeacherWorkload(
+                                        teacherId = teacherRow.id,
+                                        teacherName = st.fullName,
+                                        subjectId = 0L,
+                                        subjectName = sub,
+                                        grade = gradeFormatted,
+                                        section = sec,
+                                        periodsPerWeek = 4
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         } catch (e: Exception) {
             android.util.Log.e("SchoolViewModel", "purgeDeletedStaff error: ${e.message}")
         }
@@ -2196,6 +2382,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             }
             firestoreRepository.saveGrade(authUid, computedGrade.copy(id = id))
             showAddGradeDialog.value = false
+            selectedSubjectForGrade.value = null
         }
     }
 
