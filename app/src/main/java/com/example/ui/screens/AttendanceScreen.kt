@@ -237,6 +237,11 @@ fun AttendanceScreen(
         }
     }
 
+    val studentCountsByClassKey = remember(students) {
+        students.groupBy { normalizeClassSectionKey(it.grade, it.section) }
+            .mapValues { it.value.size }
+    }
+
     val classStudents = remember(students, isStudent, currentStudent, selectedGrade, selectedSection) {
         if (isStudent && currentStudent != null) {
             listOf(currentStudent)
@@ -853,6 +858,7 @@ fun AttendanceScreen(
                                                     }
                                                     Spacer(modifier = Modifier.width(8.dp))
                                                     Column {
+                                                        val secCount = studentCountsByClassKey[normalizeClassSectionKey(gr, sec)] ?: 0
                                                         Text(
                                                             text = hrTeacherName,
                                                             fontSize = 11.sp,
@@ -860,7 +866,7 @@ fun AttendanceScreen(
                                                             color = Color(0xFF1E293B)
                                                         )
                                                         Text(
-                                                            text = if (isAmharic) "የክፍል ኃላፊ" else "Homeroom Teacher",
+                                                            text = if (isAmharic) "የክፍል ኃላፊ • 👥 $secCount ተማሪዎች" else "Homeroom • $secCount students",
                                                             fontSize = 9.sp,
                                                             color = Color(0xFF64748B)
                                                         )
@@ -925,7 +931,7 @@ fun AttendanceScreen(
                                     color = Color(0xFF14532D)
                                 )
                                 Text(
-                                    text = if (isAmharic) "የክፍል $selectedGrade-$selectedSection አቴንዳንስ ሞልተው ለአስተዳደሩ ያስረክቡ።" else "Submit attendance for section $selectedGrade-$selectedSection",
+                                    text = if (isAmharic) "የክፍል $selectedGrade-$selectedSection አቴንዳንስ (${classStudents.size} ተማሪዎች) ሞልተው ለአስተዳደሩ ያስረክቡ።" else "Submit attendance for $selectedGrade-$selectedSection (${classStudents.size} students)",
                                     fontSize = 10.sp,
                                     color = Color(0xFF166534)
                                 )
@@ -952,6 +958,35 @@ fun AttendanceScreen(
                                 )
                             }
                         }
+                        if (teacherAllowedClassKeys.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(teacherAllowedClassKeys.toList().sorted()) { clsKey ->
+                                    val cCount = studentCountsByClassKey[clsKey] ?: 0
+                                    val isSel = normalizeClassSectionKey(selectedGrade, selectedSection) == clsKey
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isSel) NavyPrimary else Color.White,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, if (isSel) NavyPrimary else Color(0xFF86EFAC)),
+                                        modifier = Modifier.clickable {
+                                            val gNum = clsKey.substringBefore("-")
+                                            val sec = clsKey.substringAfter("-", "A")
+                                            selectedGrade = usableGrades.firstOrNull { normalizeGradeNumber(it) == gNum }
+                                                ?: if (gNum.all { it.isDigit() }) "${gNum}ኛ ክፍል" else gNum
+                                            selectedSection = sec
+                                        }
+                                    ) {
+                                        Text(
+                                            text = if (isAmharic) "${clsKey}: $cCount ተማሪዎች" else "$clsKey: $cCount",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSel) Color.White else Color(0xFF14532D),
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -966,7 +1001,7 @@ fun AttendanceScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             FilterChipRow(
-                options = availableGrades.filter { it != "ሁሉም" },
+                options = usableGrades,
                 selectedOption = selectedGrade,
                 onSelectOption = { selectedGrade = it },
                 testTagPrefix = "att_grade"
@@ -981,6 +1016,37 @@ fun AttendanceScreen(
             )
 
             Spacer(modifier = Modifier.height(6.dp))
+
+            val classMaleCount = classStudents.count { it.gender.contains("ወንድ") || it.gender.equals("Male", ignoreCase = true) || it.gender.equals("M", ignoreCase = true) }
+            val classFemaleCount = classStudents.count { it.gender.contains("ሴት") || it.gender.equals("Female", ignoreCase = true) || it.gender.equals("F", ignoreCase = true) }
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = NavyPrimary.copy(alpha = 0.08f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isAmharic) "👥 ክፍል $selectedGrade-$selectedSection" else "👥 Class $selectedGrade-$selectedSection",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NavyPrimary
+                    )
+                    Text(
+                        text = if (isAmharic) "ጠቅላላ: ${classStudents.size} (ወንድ: $classMaleCount | ሴት: $classFemaleCount)" else "Total: ${classStudents.size} (M: $classMaleCount | F: $classFemaleCount)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1E3A8A)
+                    )
+                }
+            }
 
             // Roll Call Summary Bar
             Row(

@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
                 var showShareDialog by remember { mutableStateOf(false) }
 
                 val stats by viewModel.schoolStats.collectAsStateWithLifecycle()
+                val allStudents by viewModel.allStudents.collectAsStateWithLifecycle()
                 val students by viewModel.filteredStudents.collectAsStateWithLifecycle()
                 val teachers by viewModel.filteredTeachers.collectAsStateWithLifecycle()
                 val subjects by viewModel.filteredSubjects.collectAsStateWithLifecycle()
@@ -316,10 +317,10 @@ class MainActivity : ComponentActivity() {
                                 currentStaff = currentStaff,
                                 currentStudent = currentStudent,
                                 stats = stats,
-                                recentStudents = students,
+                                recentStudents = allStudents,
                                 recentTeachers = teachers,
                                 recentStaff = staffList,
-                                recentWorkloads = workloads,
+                                recentWorkloads = if (isTeacher) teacherWorkloads else workloads,
                                 isAmharic = isAmharic,
                                 onNavigateTab = { viewModel.navigateTo(it) },
                                 onRegisterStudentClick = { viewModel.showAddStudentDialog.value = true },
@@ -342,10 +343,10 @@ class MainActivity : ComponentActivity() {
                                         currentStaff = currentStaff,
                                         currentStudent = currentStudent,
                                         stats = stats,
-                                        recentStudents = students,
+                                        recentStudents = allStudents,
                                         recentTeachers = teachers,
                                         recentStaff = staffList,
-                                        recentWorkloads = workloads,
+                                        recentWorkloads = if (isTeacher) teacherWorkloads else workloads,
                                         isAmharic = isAmharic,
                                         onNavigateTab = { viewModel.navigateTo(it) },
                                         onRegisterStudentClick = { viewModel.showAddStudentDialog.value = true },
@@ -374,9 +375,9 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                                val scopedStudents = remember(students, isTeacher, teacherAllowedClassKeys) {
-                                    if (!isTeacher) students
-                                    else students.filter {
+                                val teacherAllStudents = remember(allStudents, isTeacher, teacherAllowedClassKeys) {
+                                    if (!isTeacher) allStudents
+                                    else allStudents.filter {
                                         com.example.ui.screens.normalizeClassSectionKey(it.grade, it.section) in teacherAllowedClassKeys
                                     }
                                 }
@@ -395,13 +396,38 @@ class MainActivity : ComponentActivity() {
                                     if (!isTeacher) viewModel.sectionOptions
                                     else teacherAllowedClassKeys.map { it.substringAfter("-", "A") }.distinct().sorted()
                                 }
+                                val effectiveGradeFilter = if (isTeacher && studentGradeFilter !in scopedAvailableGrades) {
+                                    scopedAvailableGrades.firstOrNull() ?: "ሁሉም"
+                                } else studentGradeFilter
+                                val effectiveSectionFilter = if (isTeacher && studentSectionFilter != "ሁሉም" && studentSectionFilter !in scopedSections) {
+                                    "ሁሉም"
+                                } else studentSectionFilter
+                                val scopedStudents = remember(students, teacherAllStudents, isTeacher, effectiveGradeFilter, effectiveSectionFilter, studentQuery) {
+                                    if (!isTeacher) students
+                                    else teacherAllStudents.filter { st ->
+                                        val sNum = com.example.ui.screens.normalizeGradeNumber(st.grade)
+                                        val sSec = st.section.trim().uppercase()
+                                        val matchesGrade = effectiveGradeFilter == "ሁሉም" ||
+                                            com.example.ui.screens.normalizeGradeNumber(effectiveGradeFilter) == sNum
+                                        val matchesSec = effectiveSectionFilter == "ሁሉም" ||
+                                            sSec == effectiveSectionFilter.trim().uppercase()
+                                        val q = studentQuery.trim()
+                                        val matchesQuery = q.isBlank() ||
+                                            st.fullName.contains(q, ignoreCase = true) ||
+                                            st.studentIdNumber.contains(q, ignoreCase = true) ||
+                                            st.parentPhone.contains(q, ignoreCase = true) ||
+                                            "${sNum}${sSec}".contains(q, ignoreCase = true)
+                                        matchesGrade && matchesSec && matchesQuery
+                                    }
+                                }
                                 StudentsScreen(
                                     students = scopedStudents,
+                                    unfilteredStudents = teacherAllStudents,
                                     searchQuery = studentQuery,
                                     onSearchChange = { viewModel.studentSearchQuery.value = it },
-                                    gradeFilter = studentGradeFilter,
+                                    gradeFilter = effectiveGradeFilter,
                                     onGradeFilterChange = { viewModel.selectedGradeFilter.value = it },
-                                    sectionFilter = studentSectionFilter,
+                                    sectionFilter = effectiveSectionFilter,
                                     onSectionFilterChange = { viewModel.selectedSectionFilter.value = it },
                                     availableGrades = scopedAvailableGrades,
                                     formGradeOptions = formGradeOptions,
@@ -509,6 +535,7 @@ class MainActivity : ComponentActivity() {
                                     workloads = workloads,
                                     teachers = teachers,
                                     subjects = subjects,
+                                    students = allStudents,
                                     isAmharic = isAmharic,
                                     isAdmin = isAdmin,
                                     currentTeacher = currentTeacher,
@@ -525,8 +552,8 @@ class MainActivity : ComponentActivity() {
 
                             SchoolNavTab.GRADES -> {
                                 GradesScreen(
-                                    students = students,
-                                    selectedStudent = selectedStudentForGrades ?: (if (isStudent) currentStudent else null) ?: students.firstOrNull(),
+                                    students = allStudents,
+                                    selectedStudent = selectedStudentForGrades ?: (if (isStudent) currentStudent else null) ?: allStudents.firstOrNull(),
                                     onSelectStudent = { student ->
                                         viewModel.selectStudentForGrades(student)
                                     },
@@ -562,7 +589,7 @@ class MainActivity : ComponentActivity() {
 
                             SchoolNavTab.ATTENDANCE -> {
                                 AttendanceScreen(
-                                    students = students,
+                                    students = allStudents,
                                     availableGrades = availableGrades,
                                     sectionOptions = viewModel.sectionOptions,
                                     isAmharic = isAmharic,

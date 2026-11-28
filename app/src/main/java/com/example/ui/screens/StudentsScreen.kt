@@ -90,6 +90,7 @@ import com.example.ui.theme.NavyPrimary
 @Composable
 fun StudentsScreen(
     students: List<Student>,
+    unfilteredStudents: List<Student> = students,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     gradeFilter: String,
@@ -257,6 +258,52 @@ fun StudentsScreen(
                             fontWeight = FontWeight.Bold,
                             color = NavyPrimary
                         )
+                    }
+                }
+            }
+
+            // Per-Class & Section Student Count Strip
+            val classSectionCounts = remember(unfilteredStudents) {
+                unfilteredStudents
+                    .groupBy { normalizeClassSectionKey(it.grade, it.section) }
+                    .entries
+                    .sortedBy { it.key }
+                    .map { it.key to it.value.size }
+            }
+            if (classSectionCounts.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 6.dp)
+                ) {
+                    classSectionCounts.forEach { (key, count) ->
+                        val gNum = key.substringBefore("-")
+                        val sec = key.substringAfter("-", "A")
+                        val gradeChipLabel = availableGrades.firstOrNull {
+                            it != "ሁሉም" && normalizeGradeNumber(it) == gNum
+                        } ?: if (gNum.all { it.isDigit() }) "${gNum}ኛ ክፍል" else gNum
+                        val isActive = (gradeFilter == "ሁሉም" || normalizeGradeNumber(gradeFilter) == gNum) &&
+                            (sectionFilter == "ሁሉም" || sectionFilter.equals(sec, ignoreCase = true))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isActive) EthioGreen.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    if (gradeChipLabel in availableGrades) onGradeFilterChange(gradeChipLabel)
+                                    onSectionFilterChange(sec)
+                                }
+                        ) {
+                            Text(
+                                text = "${formatClassDisplayLabel(key)}: $count",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isActive) EthioGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }

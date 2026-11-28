@@ -122,11 +122,12 @@ fun DashboardScreen(
     // Filter workloads for this teacher if applicable - strictly only their allocated workloads!
     val myWorkloads = if (isTeacher) {
         if (currentTeacher != null) {
-            recentWorkloads.filter {
+            val matched = recentWorkloads.filter {
                 it.teacherId == currentTeacher.id ||
                 it.teacherName.trim().equals(currentTeacher.fullName.trim(), ignoreCase = true) ||
                 (it.teacherName.isNotBlank() && currentTeacher.fullName.contains(it.teacherName))
             }
+            matched.ifEmpty { recentWorkloads }
         } else {
             recentWorkloads.filter {
                 currentUser != null && it.teacherName.contains(currentUser.fullName.split(" ").firstOrNull() ?: "")
@@ -134,6 +135,27 @@ fun DashboardScreen(
         }
     } else {
         recentWorkloads
+    }
+
+    val teacherAllowedClassKeys = remember(isTeacher, myWorkloads, currentTeacher) {
+        if (!isTeacher) emptyList()
+        else buildSet {
+            myWorkloads.forEach { wl ->
+                add(normalizeClassSectionKey(wl.grade, wl.section))
+            }
+            if (currentTeacher?.isHomeroomTeacher == true && currentTeacher.homeroomClass.isNotBlank()) {
+                add(normalizeClassSectionKey(currentTeacher.homeroomClass))
+            }
+        }.filter { it.isNotBlank() }.sorted()
+    }
+
+    val studentCountsByClassKey = remember(recentStudents) {
+        recentStudents.groupBy { normalizeClassSectionKey(it.grade, it.section) }
+    }
+
+    val myTeacherStudents = remember(isTeacher, teacherAllowedClassKeys, studentCountsByClassKey) {
+        if (!isTeacher) emptyList()
+        else teacherAllowedClassKeys.flatMap { key -> studentCountsByClassKey[key].orEmpty() }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -445,27 +467,30 @@ fun DashboardScreen(
                     }
                 } else if (isTeacher) {
                     // Teacher-specific statistics
+                    val myClassLabels = teacherAllowedClassKeys.joinToString(", ") { formatClassDisplayLabel(it) }.ifBlank { "-" }
+                    val myMale = myTeacherStudents.count { it.gender == "ወንድ" || it.gender.equals("Male", ignoreCase = true) }
+                    val myFemale = myTeacherStudents.count { it.gender == "ሴት" || it.gender.equals("Female", ignoreCase = true) }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         StatCard(
                             title = if (isAmharic) "የማስተምራቸው ክፍሎች" else "My Classes",
-                            value = "${myWorkloads.map { "${it.grade}-${it.section}" }.distinct().size} ክፍሎች",
+                            value = "${teacherAllowedClassKeys.size} ክፍሎች",
                             icon = Icons.Default.School,
                             accentColor = NavyPrimary,
-                            subtitle = if (isAmharic) "ሳምንታዊ መርሃ-ግብር" else "Weekly Schedule",
+                            subtitle = myClassLabels,
                             modifier = Modifier.weight(1f),
                             testTag = "stat_my_classes"
                         )
                         StatCard(
-                            title = if (isAmharic) "ሳምንታዊ ክፍለ-ጊዜ" else "My Weekly Periods",
-                            value = "${myWorkloads.sumOf { it.periodsPerWeek }}",
-                            icon = Icons.Default.Timer,
+                            title = if (isAmharic) "የማስተምራቸው ተማሪዎች" else "My Students",
+                            value = "${myTeacherStudents.size}",
+                            icon = Icons.Default.People,
                             accentColor = EthioGreen,
-                            subtitle = if (isAmharic) "ክፍለ-ጊዜ በሳምንት" else "Periods / Week",
+                            subtitle = if (isAmharic) "$myMale ወንድ | $myFemale ሴት" else "$myMale M | $myFemale F",
                             modifier = Modifier.weight(1f),
-                            testTag = "stat_my_periods"
+                            testTag = "stat_my_students"
                         )
                     }
                     Row(
@@ -473,20 +498,34 @@ fun DashboardScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         StatCard(
-                            title = if (isAmharic) "የትምህርት ዓይነት" else "Subject Specialization",
-                            value = currentTeacher?.specialization ?: (myWorkloads.firstOrNull()?.subjectName?.take(10) ?: "ሂሳብ"),
-                            icon = Icons.Default.MenuBook,
+                            title = if (isAmharic) "ሳምንታዊ ክፍለ-ጊዜ" else "My Weekly Periods",
+                            value = "${myWorkloads.sumOf { it.periodsPerWeek }}",
+                            icon = Icons.Default.Timer,
                             accentColor = GoldAccent,
-                            subtitle = if (isAmharic) "የምመድብበት" else "Assigned Dept",
+                            subtitle = if (isAmharic) "ክፍለ-ጊዜ በሳምንት" else "Periods / Week",
                             modifier = Modifier.weight(1f),
-                            testTag = "stat_my_subject"
+                            testTag = "stat_my_periods"
                         )
+                        val hrDisplay = if (currentTeacher?.isHomeroomTeacher == true && currentTeacher.homeroomClass.isNotBlank()) {
+                            val hrKey = normalizeClassSectionKey(currentTeacher.homeroomClass)
+                            val hrCount = studentCountsByClassKey[hrKey]?.size ?: 0
+                            "${formatClassDisplayLabel(hrKey)} ($hrCount)"
+                        } else {
+                            val spec = myWorkloads.map { it.subjectName }.distinct().joinToString(", ")
+                            spec.ifBlank { currentTeacher?.specialization ?: "-" }
+                        }
                         StatCard(
-                            title = if (isAmharic) "የመደብ ኃላፊነት (Homeroom)" else "Homeroom Class",
-                            value = if (currentTeacher?.isHomeroomTeacher == true) (currentTeacher.homeroomClass.ifEmpty { "9ኛ-A" }) else (if (isAmharic) "አልተመደበም" else "None"),
-                            icon = Icons.Default.People,
+                            title = if (currentTeacher?.isHomeroomTeacher == true)
+                                (if (isAmharic) "የመደብ ኃላፊነት (Homeroom)" else "Homeroom Class")
+                            else
+                                (if (isAmharic) "የትምህርት ዓይነት" else "Assigned Subjects"),
+                            value = hrDisplay,
+                            icon = Icons.Default.MenuBook,
                             accentColor = Color(0xFF7C3AED),
-                            subtitle = if (isAmharic) "የክፍል ተቆጣጣሪ" else "Section Master",
+                            subtitle = if (currentTeacher?.isHomeroomTeacher == true)
+                                (if (isAmharic) "የክፍል ተቆጣጣሪ" else "Section Master")
+                            else
+                                (if (isAmharic) "የተመደበ ትምህርት" else "Subject Scope"),
                             modifier = Modifier.weight(1f),
                             testTag = "stat_my_homeroom"
                         )
@@ -917,6 +956,101 @@ fun DashboardScreen(
         // ==========================================
         item {
             if (isTeacher) {
+                // Teacher: Student count distribution per assigned class & section
+                SectionHeader(
+                    title = if (isAmharic) "የተማሪዎች ቁጥር በየክፍሉ እና ሴክሽኑ" else "Student Count by Class & Section",
+                    actionText = if (isAmharic) "ተማሪዎችን እይ >" else "View Students >",
+                    onActionClick = { onNavigateTab(SchoolNavTab.STUDENTS) }
+                )
+
+                if (teacherAllowedClassKeys.isEmpty()) {
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isAmharic) "ለእርስዎ ገና የተመደበ ክፍልና ሴክሽን የለም" else "No classes/sections assigned yet",
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        teacherAllowedClassKeys.forEach { classKey ->
+                            val clsStudents = studentCountsByClassKey[classKey].orEmpty()
+                            val clsMale = clsStudents.count { it.gender == "ወንድ" || it.gender.equals("Male", ignoreCase = true) }
+                            val clsFemale = clsStudents.count { it.gender == "ሴት" || it.gender.equals("Female", ignoreCase = true) }
+                            val clsSubjects = myWorkloads
+                                .filter { normalizeClassSectionKey(it.grade, it.section) == classKey }
+                                .map { it.subjectName }
+                                .distinct()
+                                .joinToString("፣ ")
+                            Card(
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onNavigateTab(SchoolNavTab.STUDENTS) }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(EthioGreen.copy(alpha = 0.14f))
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.People,
+                                            contentDescription = null,
+                                            tint = EthioGreen,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = formatClassDisplayLabel(classKey),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = NavyPrimary
+                                        )
+                                        Text(
+                                            text = if (isAmharic)
+                                                "$clsMale ወንድ • $clsFemale ሴት" + (if (clsSubjects.isNotBlank()) " • $clsSubjects" else "")
+                                            else
+                                                "$clsMale M • $clsFemale F" + (if (clsSubjects.isNotBlank()) " • $clsSubjects" else ""),
+                                            fontSize = 11.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = EthioGreen.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            text = "${clsStudents.size} " + (if (isAmharic) "ተማሪዎች" else "students"),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = EthioGreen,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 // Teacher: My Weekly Teaching Timetable
                 SectionHeader(
                     title = if (isAmharic) "የእኔ የሳምንቱ ክፍለ-ጊዜዎች እና የሥራ ድርሻ" else "My Weekly Teaching Schedule & Workload",
@@ -939,6 +1073,8 @@ fun DashboardScreen(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         myWorkloads.forEach { wl ->
+                            val wlKey = normalizeClassSectionKey(wl.grade, wl.section)
+                            val wlStudentCount = studentCountsByClassKey[wlKey]?.size ?: 0
                             Card(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -973,7 +1109,8 @@ fun DashboardScreen(
                                             fontSize = 14.sp
                                         )
                                         Text(
-                                            text = "${wl.subjectName} • ${wl.periodsPerWeek} " + (if (isAmharic) "ክፍለ-ጊዜ በሳምንት" else "periods/week"),
+                                            text = "${wl.subjectName} • ${wl.periodsPerWeek} " +
+                                                (if (isAmharic) "ክ/ጊዜ • $wlStudentCount ተማሪዎች" else "periods/wk • $wlStudentCount students"),
                                             fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

@@ -729,18 +729,23 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 if (matchingStaff != null && matchingStaff.teachingSubject.isNotBlank() && matchingStaff.assignedGrade.isNotBlank()) {
                     val gradeStr = if (matchingStaff.assignedGrade.contains("ክፍል")) matchingStaff.assignedGrade else "${matchingStaff.assignedGrade.filter { it.isDigit() }}ኛ ክፍል"
-                    listOf(
+                    val sections = matchingStaff.assignedSection
+                        .split(",", "/", " ")
+                        .map { it.trim().uppercase() }
+                        .filter { it.isNotBlank() }
+                        .ifEmpty { listOf("A") }
+                    sections.mapIndexed { idx, sec ->
                         TeacherWorkload(
-                            id = -matchingStaff.id.coerceAtLeast(1L),
+                            id = -(matchingStaff.id.coerceAtLeast(1L) * 100 + idx),
                             teacherId = teacher.id,
                             teacherName = teacher.fullName,
                             subjectId = 0L,
                             subjectName = matchingStaff.teachingSubject,
                             grade = gradeStr,
-                            section = matchingStaff.assignedSection.ifBlank { "A" },
+                            section = sec,
                             periodsPerWeek = 4
                         )
-                    )
+                    }
                 } else {
                     emptyList()
                 }
@@ -1399,6 +1404,9 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         _isLoggedIn.value = false
         loginPassword.value = ""
         loginErrorMessage.value = null
+        studentSearchQuery.value = ""
+        selectedGradeFilter.value = "ሁሉም"
+        selectedSectionFilter.value = "ሁሉም"
         _currentTab.value = SchoolNavTab.DASHBOARD
         _navStack.value = listOf(SchoolNavTab.DASHBOARD)
     }

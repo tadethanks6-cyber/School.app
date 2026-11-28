@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.Student
 import com.example.data.model.Subject
 import com.example.data.model.Teacher
 import com.example.data.model.TeacherWorkload
@@ -83,6 +84,7 @@ fun WorkloadScreen(
     workloads: List<TeacherWorkload>,
     teachers: List<Teacher>,
     subjects: List<Subject>,
+    students: List<Student> = emptyList(),
     isAmharic: Boolean,
     isAdmin: Boolean = true,
     currentTeacher: Teacher? = null,
@@ -108,6 +110,20 @@ fun WorkloadScreen(
     }
     val effectiveTeachers = remember(teachers, isTeacherRole, currentTeacher) {
         if (!isTeacherRole) teachers else listOfNotNull(currentTeacher)
+    }
+    val studentCountByClassKey = remember(students) {
+        students.groupingBy { normalizeClassSectionKey(it.grade, it.section) }.eachCount()
+    }
+    val distinctAssignedClassKeys = remember(effectiveWorkloads, isTeacherRole, currentTeacher) {
+        buildSet {
+            effectiveWorkloads.forEach { add(normalizeClassSectionKey(it.grade, it.section)) }
+            if (isTeacherRole && currentTeacher?.isHomeroomTeacher == true && currentTeacher.homeroomClass.isNotBlank()) {
+                add(normalizeClassSectionKey(currentTeacher.homeroomClass))
+            }
+        }.filter { it.isNotBlank() }.sorted()
+    }
+    val totalDistinctStudents = remember(distinctAssignedClassKeys, studentCountByClassKey) {
+        distinctAssignedClassKeys.sumOf { studentCountByClassKey[it] ?: 0 }
     }
     var selectedViewMode by remember { mutableStateOf(if (isTeacherRole) 1 else 0) } // 0: By Teacher, 1: All Allotments
     var workloadToDelete by remember { mutableStateOf<TeacherWorkload?>(null) }
@@ -231,12 +247,37 @@ fun WorkloadScreen(
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Text(
-                            text = "${effectiveWorkloads.size} " + (if (isAmharic) "ክፍሎች" else "assignments"),
+                            text = "${distinctAssignedClassKeys.size} " + (if (isAmharic) "ክፍሎች • $totalDistinctStudents ተማሪዎች" else "classes • $totalDistinctStudents students"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
+                    }
+                }
+            }
+
+            if (distinctAssignedClassKeys.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(distinctAssignedClassKeys) { classKey ->
+                        val count = studentCountByClassKey[classKey] ?: 0
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = EthioGreen.copy(alpha = 0.12f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, EthioGreen.copy(alpha = 0.35f))
+                        ) {
+                            Text(
+                                text = "${formatClassDisplayLabel(classKey)}: $count ${if (isAmharic) "ተማሪዎች" else "students"}",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EthioGreen,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -338,6 +379,7 @@ fun WorkloadScreen(
                                                     )
                                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                             ) {
+                                                val wlCount = studentCountByClassKey[normalizeClassSectionKey(wl.grade, wl.section)] ?: 0
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = "${wl.subjectName} • ${wl.grade}-${wl.section}",
@@ -345,7 +387,7 @@ fun WorkloadScreen(
                                                         fontSize = 13.sp
                                                     )
                                                     Text(
-                                                        text = wl.daysAllotted,
+                                                        text = "${wl.daysAllotted} • 👥 $wlCount ${if (isAmharic) "ተማሪዎች" else "students"}",
                                                         fontSize = 11.sp,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
@@ -407,8 +449,10 @@ fun WorkloadScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(effectiveWorkloads, key = { it.id }) { wl ->
+                        val wlCount = studentCountByClassKey[normalizeClassSectionKey(wl.grade, wl.section)] ?: 0
                         WorkloadCardItem(
                             workload = wl,
+                            studentCount = wlCount,
                             isAmharic = isAmharic,
                             showActions = !isTeacherRole,
                             onEdit = { onEditWorkloadClick(wl) },
@@ -478,6 +522,7 @@ fun WorkloadScreen(
 @Composable
 fun WorkloadCardItem(
     workload: TeacherWorkload,
+    studentCount: Int = 0,
     isAmharic: Boolean,
     showActions: Boolean = true,
     onEdit: () -> Unit,
@@ -519,7 +564,7 @@ fun WorkloadCardItem(
                         fontSize = 15.sp
                     )
                     Text(
-                        text = "${workload.subjectName} • ${workload.grade} - ${workload.section}",
+                        text = "${workload.subjectName} • ${workload.grade} - ${workload.section} • 👥 $studentCount ${if (isAmharic) "ተማሪዎች" else "students"}",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

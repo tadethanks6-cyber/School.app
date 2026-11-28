@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -2009,6 +2011,12 @@ fun SubjectMarkListView(
 
     var unauthorizedTeacherAlert by remember { mutableStateOf<String?>(null) }
 
+    // Student count per normalized class-section key
+    val studentCountsByClassKey = remember(students) {
+        students.groupBy { normalizeClassSectionKey(it.grade, it.section) }
+            .mapValues { it.value.size }
+    }
+
     // Filter students belonging strictly to this class & section
     val classStudents = remember(students, selectedClassString) {
         if (selectedClassString.isBlank()) emptyList()
@@ -2101,7 +2109,7 @@ fun SubjectMarkListView(
                         modifier = Modifier.weight(1f)
                     ) {
                         OutlinedTextField(
-                            value = selectedClassString.ifEmpty { if (isAmharic) "ክፍል የለም" else "No Class" },
+                            value = if (selectedClassString.isEmpty()) (if (isAmharic) "ክፍል የለም" else "No Class") else "$selectedClassString (${classStudents.size})",
                             onValueChange = {},
                             readOnly = true,
                             label = { Text(if (isAmharic) "ክፍል" else "Class") },
@@ -2114,8 +2122,14 @@ fun SubjectMarkListView(
                             onDismissRequest = { classDropdownExpanded = false }
                         ) {
                             availableClasses.forEach { cls ->
+                                val clsCount = studentCountsByClassKey[normalizeClassSectionKey(cls)] ?: 0
                                 DropdownMenuItem(
-                                    text = { Text(cls, fontWeight = FontWeight.SemiBold) },
+                                    text = {
+                                        Text(
+                                            text = if (isAmharic) "$cls ($clsCount ተማሪዎች)" else "$cls ($clsCount students)",
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    },
                                     onClick = {
                                         selectedClassString = cls
                                         classDropdownExpanded = false
@@ -2179,6 +2193,28 @@ fun SubjectMarkListView(
                         text = { Text(if (isAmharic) "2ኛ ሴሚስተር" else "Semester 2", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                     )
                 }
+                if (availableClasses.size > 1) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(availableClasses) { cls ->
+                            val clsCount = studentCountsByClassKey[normalizeClassSectionKey(cls)] ?: 0
+                            val isSel = cls == selectedClassString
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) NavyPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable { selectedClassString = cls }
+                            ) {
+                                Text(
+                                    text = if (isAmharic) "$cls: $clsCount ተማሪ" else "$cls: $clsCount",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -2199,9 +2235,9 @@ fun SubjectMarkListView(
                 Column {
                     Text(
                         text = if (isAmharic)
-                            "የ${selectedClassString} የ${selectedSubject?.name ?: ""} ማርክ ሊስት (Subject Mark List)"
+                            "የ${selectedClassString} (${classStudents.size} ተማሪዎች) የ${selectedSubject?.name ?: ""} ማርክ ሊስት"
                         else
-                            "${selectedClassString} ${selectedSubject?.name ?: ""} Continuous Assessment Mark List",
+                            "${selectedClassString} (${classStudents.size} students) ${selectedSubject?.name ?: ""} Mark List",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.5.sp,
                         color = Color(0xFF5B21B6)
