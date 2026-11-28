@@ -101,87 +101,8 @@ abstract class SchoolDatabase : RoomDatabase() {
             val teachers = emptyList<Teacher>()
             database.teacherDao().insertTeachers(teachers)
 
-            // 3. Initial Students
-            val students = listOf(
-                Student(
-                    studentIdNumber = "ET-2017-001",
-                    fullName = "ዮናስ አለሙ ከበደ",
-                    gender = "ወንድ",
-                    age = 15,
-                    grade = "9ኛ ክፍል",
-                    section = "A",
-                    academicYear = "2017 ዓ.ም",
-                    parentName = "አለሙ ከበደ",
-                    parentPhone = "0911002233",
-                    address = "አዲስ አበባ፣ የካ ክፍለ ከተማ ወረዳ 07",
-                    status = "ንቁ"
-                ),
-                Student(
-                    studentIdNumber = "ET-2017-002",
-                    fullName = "ሄለን ታደሰ ብርሃኑ",
-                    gender = "ሴት",
-                    age = 14,
-                    grade = "9ኛ ክፍል",
-                    section = "A",
-                    academicYear = "2017 ዓ.ም",
-                    parentName = "ታደሰ ብርሃኑ",
-                    parentPhone = "0912112233",
-                    address = "አዲስ አበባ፣ ቦሌ ክፍለ ከተማ ወረዳ 03",
-                    status = "ንቁ"
-                ),
-                Student(
-                    studentIdNumber = "ET-2017-003",
-                    fullName = "ዳዊት ካሳሁን ሃይሌ",
-                    gender = "ወንድ",
-                    age = 15,
-                    grade = "9ኛ ክፍል",
-                    section = "B",
-                    academicYear = "2017 ዓ.ም",
-                    parentName = "ካሳሁን ሃይሌ",
-                    parentPhone = "0913223344",
-                    address = "አዲስ አበባ፣ ቂርቆስ ክፍለ ከተማ ወረዳ 02",
-                    status = "ንቁ"
-                ),
-                Student(
-                    studentIdNumber = "ET-2017-004",
-                    fullName = "ሳሮን ኤርሚያስ ዳንኤል",
-                    gender = "ሴት",
-                    age = 15,
-                    grade = "9ኛ ክፍል",
-                    section = "B",
-                    academicYear = "2017 ዓ.ም",
-                    parentName = "ኤርሚያስ ዳንኤል",
-                    parentPhone = "0914334455",
-                    address = "አዲስ አበባ፣ አራዳ ክፍለ ከተማ ወረዳ 05",
-                    status = "ንቁ"
-                ),
-                Student(
-                    studentIdNumber = "ET-2017-005",
-                    fullName = "በረከት ዘውዱ ሽፈራው",
-                    gender = "ወንድ",
-                    age = 16,
-                    grade = "10ኛ ክፍል",
-                    section = "A",
-                    academicYear = "2017 ዓ.ም",
-                    parentName = "ዘውዱ ሽፈራው",
-                    parentPhone = "0915445566",
-                    address = "አዲስ አበባ፣ ጉለሌ ክፍለ ከተማ ወረዳ 04",
-                    status = "ንቁ"
-                ),
-                Student(
-                    studentIdNumber = "ET-2017-006",
-                    fullName = "ማህሌት ግርማቸው ተፈራ",
-                    gender = "ሴት",
-                    age = 16,
-                    grade = "10ኛ ክፍል",
-                    section = "A",
-                    academicYear = "2017 ዓ.ም",
-                    parentName = "ግርማቸው ተፈራ",
-                    parentPhone = "0916556677",
-                    address = "አዲስ አበባ፣ ንፋስ ስልክ ክፍለ ከተማ ወረዳ 01",
-                    status = "ንቁ"
-                )
-            )
+            // 3. Initial Students (Official uploaded list only — no fake sample students)
+            val students = emptyList<Student>()
             val allInitialStudents = students + com.example.data.model.OfficialStudentsData.getAllOfficialStudents()
             database.studentDao().insertStudents(allInitialStudents)
 

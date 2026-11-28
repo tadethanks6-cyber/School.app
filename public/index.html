@@ -4993,22 +4993,7 @@
   }
 ];
 
-    const OFFICIAL_GRADE_8_STUDENTS = [
-      { id: "H/01/19", name: "Abel Tesfaye Girma", gender: "ወንድ", grade: "8A", phone: "0911223344", scores: [9.0, 9.0, 27.0, 46.0], photo: "", status: "ንቁ" },
-      { id: "H/02/19", name: "Bethlehem Alemu Desta", gender: "ሴት", grade: "8A", phone: "0911334455", scores: [9.5, 9.0, 28.0, 48.0], photo: "", status: "ንቁ" },
-      { id: "H/03/19", name: "Daniel Kassa Haile", gender: "ወንድ", grade: "8A", phone: "0911445566", scores: [8.5, 9.0, 26.0, 44.5], photo: "", status: "ንቁ" },
-      { id: "H/04/19", name: "Edelawit Mulugeta Kebede", gender: "ሴት", grade: "8A", phone: "0911556677", scores: [9.0, 9.5, 27.5, 47.0], photo: "", status: "ንቁ" },
-      { id: "H/05/19", name: "Fikadu Bekele Shiferaw", gender: "ወንድ", grade: "8A", phone: "0911667788", scores: [8.5, 8.5, 25.5, 43.5], photo: "", status: "ንቁ" },
-      { id: "H/06/19", name: "Hanna Berhanu Tadesse", gender: "ሴት", grade: "8A", phone: "0911778899", scores: [9.5, 9.5, 28.5, 48.5], photo: "", status: "ንቁ" },
-      { id: "H/07/19", name: "Kalkidan Dereje Lemma", gender: "ሴት", grade: "8A", phone: "0911889900", scores: [9.0, 9.0, 27.0, 46.0], photo: "", status: "ንቁ" },
-      { id: "H/08/19", name: "Mikiyas Solomon Dires", gender: "ወንድ", grade: "8B", phone: "0911990011", scores: [9.0, 8.5, 26.5, 45.0], photo: "", status: "ንቁ" },
-      { id: "H/09/19", name: "Natnael Yohannes Tekle", gender: "ወንድ", grade: "8B", phone: "0912112233", scores: [8.5, 9.0, 26.0, 44.0], photo: "", status: "ንቁ" },
-      { id: "H/10/19", name: "Rahel Ermias Tilahun", gender: "ሴት", grade: "8B", phone: "0912223344", scores: [9.5, 9.0, 28.0, 47.5], photo: "", status: "ንቁ" },
-      { id: "H/11/19", name: "Samuel Sintayehu Assefa", gender: "ወንድ", grade: "8B", phone: "0912334455", scores: [9.0, 9.0, 27.0, 46.0], photo: "", status: "ንቁ" },
-      { id: "H/12/19", name: "Tsion Getachew Hailu", gender: "ሴት", grade: "8B", phone: "0912445566", scores: [9.5, 9.5, 29.0, 49.0], photo: "", status: "ንቁ" },
-      { id: "H/13/19", name: "Yared Melaku Bogale", gender: "ወንድ", grade: "8B", phone: "0912556677", scores: [8.5, 8.5, 25.0, 42.5], photo: "", status: "ንቁ" },
-      { id: "H/14/19", name: "Zeineb Mohammed Kedir", gender: "ሴት", grade: "8B", phone: "0912667788", scores: [9.0, 9.0, 26.5, 45.0], photo: "", status: "ንቁ" }
-    ];
+    const OFFICIAL_GRADE_8_STUDENTS = [];
 
     const ALL_OFFICIAL_STUDENTS = [
       ...OFFICIAL_GRADE_1_STUDENTS,
@@ -5246,10 +5231,36 @@
     });
 
     // Restore genuine user-registered students from dilijent_user_registered_students
+    const FAKE_GRADE8_SAMPLE_PAIRS = {
+      'h/01/19': 'abel tesfaye girma',
+      'h/02/19': 'bethlehem alemu desta',
+      'h/03/19': 'daniel kassa haile',
+      'h/04/19': 'edelawit mulugeta kebede',
+      'h/05/19': 'fikadu bekele shiferaw',
+      'h/06/19': 'hanna berhanu tadesse',
+      'h/07/19': 'kalkidan dereje lemma',
+      'h/08/19': 'mikiyas solomon dires',
+      'h/09/19': 'natnael yohannes tekle',
+      'h/10/19': 'rahel ermias tilahun',
+      'h/11/19': 'samuel sintayehu assefa',
+      'h/12/19': 'tsion getachew hailu',
+      'h/13/19': 'yared melaku bogale',
+      'h/14/19': 'zeineb mohammed kedir'
+    };
     let userStudents = [];
     try {
       userStudents = JSON.parse(localStorage.getItem('dilijent_user_registered_students') || '[]');
       if (!Array.isArray(userStudents)) userStudents = [];
+      if (!localStorage.getItem('dilijent_purged_fake_grade8_v1')) {
+        userStudents = userStudents.filter(us => {
+          if (!us) return false;
+          const uId = (us.id || '').trim().toLowerCase();
+          const uName = normalizeStudentName(us.name);
+          return !(FAKE_GRADE8_SAMPLE_PAIRS[uId] && FAKE_GRADE8_SAMPLE_PAIRS[uId] === uName);
+        });
+        localStorage.setItem('dilijent_user_registered_students', JSON.stringify(userStudents));
+        localStorage.setItem('dilijent_purged_fake_grade8_v1', '1');
+      }
     } catch (e) {
       userStudents = [];
     }
@@ -5652,6 +5663,11 @@
         }
       });
 
+      const validStudentNames = new Set(activeStudents.map(s => (s.name || '').trim().toLowerCase()).filter(Boolean));
+      const beforeLen = attendance.length;
+      attendance = attendance.filter(a => validStudentNames.has((a.name || '').trim().toLowerCase()));
+      if (attendance.length !== beforeLen) changed = true;
+
       attendance.forEach(a => {
         const sName = (a.name || '').trim().toLowerCase();
         const st = activeStudents.find(s => (s.name || '').trim().toLowerCase() === sName);
@@ -5884,7 +5900,9 @@
       const countsMap = getStudentCountsByClassMapWeb(activeStudents);
 
       const tbody = document.getElementById('dashboardRecentTable');
-      tbody.innerHTML = activeStudents.slice(0, 5).map(s => {
+      tbody.innerHTML = activeStudents.length === 0
+        ? `<tr><td colspan="5" style="text-align:center; padding:1.5rem; color:#64748B; font-weight:600;">ℹ️ በተመደቡበት ክፍል ገና የተመዘገበ ተማሪ የለም (0 ተማሪዎች)።</td></tr>`
+        : activeStudents.slice(0, 5).map(s => {
         const total = calculateTotal(s.scores);
         const letter = getLetter(total);
         const avatar = s.photo
@@ -6863,7 +6881,7 @@
 
     function renderReportCard() {
       const activeStudents = getFilteredStudentsWeb();
-      const targetStudent = activeStudents[0] || { name: 'ተማሪ', id: 'DIL-001', grade: (schoolSettings.gradeLevel === '1_8' ? '8A' : '12A'), scores: [0, 0, 0, 0] };
+      const targetStudent = activeStudents[0] || { name: 'የተመዘገበ ተማሪ የለም', id: '-', grade: '-', scores: [0, 0, 0, 0] };
       const subjects = getSubjectsForGradeLevel(schoolSettings.gradeLevel);
 
       const headerRow = document.getElementById('reportCardHeaderRow');

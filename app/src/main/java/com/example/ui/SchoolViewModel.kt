@@ -68,10 +68,11 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             userAccountDao = db.userAccountDao()
         )
 
-        // Ensure System Admin account exists for Email login and seed Primary 1-8 data if missing
+        // Ensure System Admin account exists for Email login and purge any un-registered placeholder students
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             seedPrimarySchoolDataIfNeeded()
             seedOfficialStudentsIfNeeded()
+            purgeUnregisteredSampleStudentsOnce()
             clearSampleGradesIfNeeded()
             purgeDeletedStaffAndRestoreUserStaff()
             val tadeAdmin = repository.getUserByEmail("tadessemisganaw4@gmail.com")
@@ -2094,95 +2095,62 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         } catch (_: Exception) {}
     }
 
+    private suspend fun purgeUnregisteredSampleStudentsOnce() {
+        try {
+            val alreadyPurged = prefs.getBoolean("purged_unregistered_grade8_and_samples_v1", false)
+            if (alreadyPurged) return
+
+            val fakeSamplePairs = mapOf(
+                "h/01/19" to "abel tesfaye girma",
+                "h/02/19" to "bethlehem alemu desta",
+                "h/03/19" to "daniel kassa haile",
+                "h/04/19" to "edelawit mulugeta kebede",
+                "h/05/19" to "fikadu bekele shiferaw",
+                "h/06/19" to "hanna berhanu tadesse",
+                "h/07/19" to "kalkidan dereje lemma",
+                "h/08/19" to "mikiyas solomon dires",
+                "h/09/19" to "natnael yohannes tekle",
+                "h/10/19" to "rahel ermias tilahun",
+                "h/11/19" to "samuel sintayehu assefa",
+                "h/12/19" to "tsion getachew hailu",
+                "h/13/19" to "yared melaku bogale",
+                "h/14/19" to "zeineb mohammed kedir",
+                "et-2017-001" to "ዮናስ አለሙ ከበደ",
+                "et-2017-002" to "ሄለን ታደሰ ብርሃኑ",
+                "et-2017-003" to "ዳዊት ካሳሁን ሃይሌ",
+                "et-2017-004" to "ሳሮን ኤርሚያስ ዳንኤል",
+                "et-2017-005" to "በረከት ዘውዱ ሽፈራው",
+                "et-2017-006" to "ማህሌት ግርማቸው ተፈራ",
+                "et-2017-101" to "ናታን ዳንኤል ዘለቀ",
+                "et-2017-102" to "ኤልሳቤጥ ተክሌ መንግስቱ",
+                "et-2017-103" to "ዮሴፍ ከበደ ታደለ",
+                "et-2017-104" to "ሃና ፍቃዱ ገብሬ",
+                "et-2017-105" to "አቤኔዘር ዮሐንስ ሃይሌ",
+                "et-2017-106" to "ሩት ግርማ ወልዴ"
+            )
+
+            val allExisting = repository.allStudents.first()
+            for (st in allExisting) {
+                val idLower = st.studentIdNumber.trim().lowercase()
+                val nameLower = st.fullName.trim().lowercase()
+                val expectedFakeName = fakeSamplePairs[idLower]
+                if (expectedFakeName != null && expectedFakeName == nameLower) {
+                    repository.deleteStudent(st)
+                    val docId = "student_${st.studentIdNumber.replace(Regex("[^a-zA-Z0-9_]"), "_")}"
+                    firestoreRepository.deleteStudent(docId)
+                }
+            }
+            prefs.edit().putBoolean("purged_unregistered_grade8_and_samples_v1", true).apply()
+        } catch (_: Exception) {}
+    }
+
     private suspend fun seedPrimarySchoolDataIfNeeded() {
         try {
-            val alreadySeeded = prefs.getBoolean("primary_school_seeded_v2", false)
+            val alreadySeeded = prefs.getBoolean("primary_school_seeded_v4", false)
             if (alreadySeeded) return
 
-            val existing = repository.allStudents.first()
-            if (existing.none { isGradeInLevel(it.grade, "1_8") }) {
-                val primaryStudents = listOf(
-                    Student(
-                        studentIdNumber = "ET-2017-101",
-                        fullName = "ናታን ዳንኤል ዘለቀ",
-                        gender = "ወንድ",
-                        age = 13,
-                        grade = "7ኛ ክፍል",
-                        section = "A",
-                        academicYear = "2017 ዓ.ም",
-                        parentName = "ዳንኤል ዘለቀ",
-                        parentPhone = "0911334455",
-                        address = "አዲስ አበባ፣ የካ ክፍለ ከተማ ወረዳ 04",
-                        status = "ንቁ"
-                    ),
-                    Student(
-                        studentIdNumber = "ET-2017-102",
-                        fullName = "ኤልሳቤጥ ተክሌ መንግስቱ",
-                        gender = "ሴት",
-                        age = 13,
-                        grade = "7ኛ ክፍል",
-                        section = "A",
-                        academicYear = "2017 ዓ.ም",
-                        parentName = "ተክሌ መንግስቱ",
-                        parentPhone = "0912445566",
-                        address = "አዲስ አበባ፣ ቦሌ ክፍለ ከተማ ወረዳ 05",
-                        status = "ንቁ"
-                    ),
-                    Student(
-                        studentIdNumber = "ET-2017-103",
-                        fullName = "ዮሴፍ ከበደ ታደለ",
-                        gender = "ወንድ",
-                        age = 14,
-                        grade = "8ኛ ክፍል",
-                        section = "A",
-                        academicYear = "2017 ዓ.ም",
-                        parentName = "ከበደ ታደለ",
-                        parentPhone = "0913556677",
-                        address = "አዲስ አበባ፣ ቂርቆስ ክፍለ ከተማ ወረዳ 01",
-                        status = "ንቁ"
-                    ),
-                    Student(
-                        studentIdNumber = "ET-2017-104",
-                        fullName = "ሃና ፍቃዱ ገብሬ",
-                        gender = "ሴት",
-                        age = 14,
-                        grade = "8ኛ ክፍል",
-                        section = "B",
-                        academicYear = "2017 ዓ.ም",
-                        parentName = "ፍቃዱ ገብሬ",
-                        parentPhone = "0914667788",
-                        address = "አዲስ አበባ፣ አራዳ ክፍለ ከተማ ወረዳ 02",
-                        status = "ንቁ"
-                    ),
-                    Student(
-                        studentIdNumber = "ET-2017-105",
-                        fullName = "አቤኔዘር ዮሐንስ ሃይሌ",
-                        gender = "ወንድ",
-                        age = 11,
-                        grade = "5ኛ ክፍል",
-                        section = "A",
-                        academicYear = "2017 ዓ.ም",
-                        parentName = "ዮሐንስ ሃይሌ",
-                        parentPhone = "0915778899",
-                        address = "አዲስ አበባ፣ ንፋስ ስልክ ወረዳ 03",
-                        status = "ንቁ"
-                    ),
-                    Student(
-                        studentIdNumber = "ET-2017-106",
-                        fullName = "ሩት ግርማ ወልዴ",
-                        gender = "ሴት",
-                        age = 12,
-                        grade = "6ኛ ክፍል",
-                        section = "A",
-                        academicYear = "2017 ዓ.ም",
-                        parentName = "ግርማ ወልዴ",
-                        parentPhone = "0916889900",
-                        address = "አዲስ አበባ፣ ጉለሌ ወረዳ 07",
-                        status = "ንቁ"
-                    )
-                )
-                primaryStudents.forEach { repository.insertStudent(it) }
-
+            val existingSubjects = repository.allSubjects.first()
+            if (existingSubjects.none { isGradeInLevel(it.gradeLevel, "1_8") }) {
                 val primarySubjects = listOf(
                     Subject(name = "አጠቃላይ ሳይንስ (General Science)", code = "GSCI-07", gradeLevel = "7ኛ ክፍል", periodsPerWeek = 4, passingScore = 50),
                     Subject(name = "አጠቃላይ ሳይንስ (General Science)", code = "GSCI-08", gradeLevel = "8ኛ ክፍል", periodsPerWeek = 4, passingScore = 50),
@@ -2196,7 +2164,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 primarySubjects.forEach { repository.insertSubject(it) }
             }
-            prefs.edit().putBoolean("primary_school_seeded_v3", true).apply()
+            prefs.edit().putBoolean("primary_school_seeded_v4", true).apply()
         } catch (_: Exception) {}
     }
 
