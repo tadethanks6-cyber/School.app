@@ -728,7 +728,7 @@ fun StaffCardItem(
 fun StaffFormDialog(
     initialStaff: Staff? = null,
     availableGrades: List<String> = emptyList(),
-    availableSections: List<String> = listOf("A", "B", "C", "D"),
+    availableSections: List<String> = listOf("A"),
     availableSubjects: List<String> = listOf("ሂሳብ (Mathematics)", "እንግሊዝኛ (English)", "አማርኛ (Amharic)", "አጠቃላይ ሳይንስ (General Science)", "ማህበራዊ ሳይንስ (Social Studies)", "ስነ-ዜጋ (Civics)", "መረጃ ቴክኖሎጂ (IT)", "ስዕል እና ሙዚቃ (PVA)", "ስፖርት (HPE)"),
     isAmharic: Boolean,
     onDismiss: () -> Unit,

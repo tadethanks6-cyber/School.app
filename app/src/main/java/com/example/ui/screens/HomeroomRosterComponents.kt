@@ -111,28 +111,17 @@ fun defaultHomeroomTeacherForGrade(
     if (assignedTeacher != null) return assignedTeacher.fullName
     return when (key) {
         "1A" -> "አቶ ደረጀ ተሾመ"
-        "1B" -> "ወ/ሮ አልማዝ አየለ"
         "2A" -> "አቶ ዮናስ በቀለ"
-        "2B" -> "ወ/ሮ ታደለች ገብሬ"
         "3A" -> "አቶ ሙሉጌታ ታከለ"
-        "3B" -> "ወ/ሮ ሳራ ንጉሴ"
         "4A" -> "አቶ ደረጀ ተሾመ"
-        "4B" -> "ወ/ሮ አልማዝ አየለ"
         "5A" -> "አቶ ዮናስ በቀለ"
-        "5B" -> "ወ/ሮ ታደለች ገብሬ"
         "6A" -> "አቶ ሙሉጌታ ከበደ"
-        "6B" -> "ዶ/ር ቴዎድሮስ ካሳ"
         "7A" -> "አቶ ብርሃኑ ተፈራ"
-        "7B" -> "ወ/ሮ ሳራ ንጉሴ"
         "8A" -> "Mr Siyum Getnet"
-        "8B" -> "ወ/ሮ አልማዝ አየለ"
         "9A" -> "አቶ ሙሉጌታ ከበደ"
-        "9B" -> "አቶ ዳዊት ተስፋዬ"
         "10A" -> "ወ/ሮ አልማዝ በቀለ"
-        "10C" -> "አቶ ብርሃኑ ተፈራ"
-        "11B" -> "ዶ/ር ቴዎድሮስ ካሳ"
+        "11A" -> "ዶ/ር ቴዎድሮስ ካሳ"
         "12A" -> "Mr Siyum Getnet"
-        "12B" -> "ወ/ሮ አልማዝ አየለ"
         else -> "አቶ ሙሉጌታ ታከለ"
     }
 }
@@ -140,17 +129,13 @@ fun defaultHomeroomTeacherForGrade(
 fun getAvailableSignatureTeachers(teachers: List<Teacher> = emptyList()): List<String> {
     val defaults = listOf(
         "አቶ ደረጀ ተሾመ",
-        "ወ/ሮ አልማዝ አየለ",
         "አቶ ዮናስ በቀለ",
-        "ወ/ሮ ታደለች ገብሬ",
         "አቶ ሙሉጌታ ታከለ",
-        "ወ/ሮ ሳራ ንጉሴ",
         "አቶ ሙሉጌታ ከበደ",
-        "ዶ/ር ቴዎድሮስ ካሳ",
         "አቶ ብርሃኑ ተፈራ",
         "Mr Siyum Getnet",
-        "አቶ ዳዊት ተስፋዬ",
-        "ወ/ሮ አልማዝ በቀለ"
+        "ወ/ሮ አልማዝ በቀለ",
+        "ዶ/ር ቴዎድሮስ ካሳ"
     )
     return (teachers.map { it.fullName } + defaults).distinct()
 }

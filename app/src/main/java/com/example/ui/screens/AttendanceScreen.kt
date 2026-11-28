@@ -204,7 +204,6 @@ fun AttendanceScreen(
             put("7ኛ ክፍል-A", true)
             put("8ኛ ክፍል-A", true)
             put("9ኛ ክፍል-A", true)
-            put("9ኛ ክፍል-B", true)
             put("10ኛ ክፍል-A", true)
             put("11ኛ ክፍል-A", true)
         }
@@ -216,14 +215,10 @@ fun AttendanceScreen(
             currentTeacher.fullName
         } else {
             when {
-                gr.contains("9") && sec == "A" -> "አቶ ደረጀ ተሾመ"
-                gr.contains("9") && sec == "B" -> "ወ/ሮ አልማዝ አየለ"
-                gr.contains("10") && sec == "A" -> "አቶ ዮናስ በቀለ"
-                gr.contains("10") && sec == "B" -> "ወ/ሮ ታደለች ገብሬ"
-                gr.contains("11") && sec == "A" -> "አቶ ሙሉጌታ ከበደ"
-                gr.contains("11") && sec == "B" -> "ወ/ሮ ሳራ ንጉሴ"
-                gr.contains("12") && sec == "A" -> "ዶ/ር ቴዎድሮስ ካሳ"
-                gr.contains("12") && sec == "B" -> "አቶ ብርሃኑ ተፈራ"
+                gr.contains("9") -> "አቶ ደረጀ ተሾመ"
+                gr.contains("10") -> "አቶ ዮናስ በቀለ"
+                gr.contains("11") -> "አቶ ሙሉጌታ ከበደ"
+                gr.contains("12") -> "ዶ/ር ቴዎድሮስ ካሳ"
                 gr.contains("1") -> "አቶ ደረጀ ተሾመ"
                 gr.contains("2") -> "ወ/ሮ አልማዝ አየለ"
                 gr.contains("3") -> "አቶ ዮናስ በቀለ"

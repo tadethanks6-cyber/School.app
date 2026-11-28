@@ -73,6 +73,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             seedPrimarySchoolDataIfNeeded()
             seedOfficialStudentsIfNeeded()
             purgeUnregisteredSampleStudentsOnce()
+            migrateAllSectionsToAOnce()
             clearSampleGradesIfNeeded()
             purgeDeletedStaffAndRestoreUserStaff()
             val tadeAdmin = repository.getUserByEmail("tadessemisganaw4@gmail.com")
@@ -174,7 +175,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     // Filters and Search
     val studentSearchQuery = MutableStateFlow("")
     val selectedGradeFilter = MutableStateFlow("ሁሉም") // All, 9ኛ ክፍል, 10ኛ ክፍል, etc.
-    val selectedSectionFilter = MutableStateFlow("ሁሉም") // All, A, B, C, D
+    val selectedSectionFilter = MutableStateFlow("ሁሉም") // All, A
 
     val teacherSearchQuery = MutableStateFlow("")
     val subjectGradeFilter = MutableStateFlow("ሁሉም")
@@ -236,7 +237,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         getGradesForLevel(level, false)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, getGradesForLevel(prefs.getString("school_grade_level", "1_8") ?: "1_8", false))
 
-    val sectionOptions = listOf("A", "B", "C", "D")
+    val sectionOptions = listOf("A")
 
     // Strict School Level Data Segregation Helpers (ዳታ እንዳይቀላቀል ጥብቅ ማጣሪያ)
     fun isGradeInLevel(grade: String, level: String): Boolean {
@@ -2056,7 +2057,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                             "STF-004" -> listOf("እንግሊዝኛ", "አማርኛ")
                             else -> listOf(st.teachingSubject)
                         }
-                        val sectionsToAssign = listOf(st.assignedSection.ifBlank { "A" }, "B").distinct()
+                        val sectionsToAssign = listOf("A")
                         for (sub in subjectsToAssign) {
                             for (sec in sectionsToAssign) {
                                 repository.insertWorkload(
@@ -2141,6 +2142,100 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             prefs.edit().putBoolean("purged_unregistered_grade8_and_samples_v1", true).apply()
+        } catch (_: Exception) {}
+    }
+
+    private suspend fun migrateAllSectionsToAOnce() {
+        try {
+            val alreadyMigrated = prefs.getBoolean("migrated_all_sections_to_a_v1", false)
+            if (alreadyMigrated) return
+
+            // 1. Normalize all students to Section A
+            val allStudentsNow = repository.allStudents.first()
+            for (st in allStudentsNow) {
+                if (st.section.trim() != "A") {
+                    val updated = st.copy(section = "A")
+                    repository.updateStudent(updated)
+                    firestoreRepository.saveStudent(authUid, updated)
+                }
+            }
+
+            // 2. Normalize all workloads to Section A and deduplicate any B/C/D duplicates
+            val allWorkloadsNow = repository.allWorkloads.first()
+            val seenWorkloadKeys = mutableSetOf<String>()
+            // First record existing Section A workloads
+            for (wl in allWorkloadsNow.filter { it.section.trim().equals("A", ignoreCase = true) }) {
+                val gradeNum = wl.grade.filter { it.isDigit() }.ifEmpty { wl.grade.trim().lowercase() }
+                seenWorkloadKeys.add("${wl.teacherId}_${wl.subjectName.trim().lowercase()}_${gradeNum}_A")
+            }
+            for (wl in allWorkloadsNow) {
+                if (!wl.section.trim().equals("A", ignoreCase = true)) {
+                    val gradeNum = wl.grade.filter { it.isDigit() }.ifEmpty { wl.grade.trim().lowercase() }
+                    val keyA = "${wl.teacherId}_${wl.subjectName.trim().lowercase()}_${gradeNum}_A"
+                    val oldDocId = "workload_${wl.teacherId}_${wl.subjectId}_${wl.grade.replace(" ", "_")}_${wl.section}"
+                    if (seenWorkloadKeys.contains(keyA)) {
+                        repository.deleteWorkload(wl)
+                        firestoreRepository.deleteWorkload(oldDocId)
+                    } else {
+                        seenWorkloadKeys.add(keyA)
+                        val updatedWl = wl.copy(section = "A")
+                        repository.updateWorkload(updatedWl)
+                        firestoreRepository.deleteWorkload(oldDocId)
+                        firestoreRepository.saveWorkload(authUid, updatedWl)
+                    }
+                }
+            }
+
+            // 3. Normalize teacher homeroomClass to Section A if it ended with B/C/D
+            val allTeachersNow = repository.allTeachers.first()
+            for (t in allTeachersNow) {
+                val hr = t.homeroomClass.trim()
+                if (hr.isNotEmpty() && Regex("[B-Db-d]$").containsMatchIn(hr)) {
+                    val updatedHr = hr.dropLast(1) + "A"
+                    val updatedTeacher = t.copy(homeroomClass = updatedHr)
+                    repository.updateTeacher(updatedTeacher)
+                    firestoreRepository.saveTeacher(authUid, updatedTeacher)
+                }
+            }
+
+            // 4. Normalize staff assignedSection and homeroomClass to Section A
+            val allStaffNow = repository.allStaff.first()
+            for (st in allStaffNow) {
+                var changed = false
+                var newSec = st.assignedSection
+                if (newSec.isNotBlank() && !newSec.trim().equals("A", ignoreCase = true)) {
+                    newSec = "A"
+                    changed = true
+                }
+                var newHr = st.homeroomClass.trim()
+                if (newHr.isNotEmpty() && Regex("[B-Db-d]$").containsMatchIn(newHr)) {
+                    newHr = newHr.dropLast(1) + "A"
+                    changed = true
+                }
+                if (changed) {
+                    val updatedStaff = st.copy(assignedSection = newSec, homeroomClass = newHr)
+                    repository.updateStaff(updatedStaff)
+                    firestoreRepository.saveStaff(authUid, updatedStaff)
+                }
+            }
+
+            // 5. Normalize student grades and attendance records to Section A
+            val allGradesNow = repository.allGrades.first()
+            for (g in allGradesNow) {
+                if (g.section.trim() != "A") {
+                    val updatedGrade = g.copy(section = "A")
+                    repository.updateGrade(updatedGrade)
+                    firestoreRepository.saveGrade(authUid, updatedGrade)
+                }
+            }
+
+            val allAttNow = repository.allAttendance.first()
+            val updatedAttList = allAttNow.filter { it.section.trim() != "A" }.map { it.copy(section = "A") }
+            if (updatedAttList.isNotEmpty()) {
+                repository.insertAttendanceList(updatedAttList)
+            }
+
+            prefs.edit().putBoolean("migrated_all_sections_to_a_v1", true).apply()
         } catch (_: Exception) {}
     }
 
